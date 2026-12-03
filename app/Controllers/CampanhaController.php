@@ -273,10 +273,11 @@ class CampanhaController extends Controller
             $this->redirect('campanha');
         }
 
-        $this->campanhaModel->cancelar(
-            $id,
-            $usuario['CLI_ID']
-        );
+        if(!$this->campanhaModel->cancelar($id, $usuario['CLI_ID'])){
+            \Core\Session::flash('error', 'Campanha não encontrada ou não pode mais ser cancelada.');
+            $this->redirect('campanha');
+            return;
+        }
 
         \Core\Session::flash(
             'success',
