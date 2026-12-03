@@ -44,9 +44,17 @@ class TemplateController extends Controller
             $this->metaModel
             ->listarPorUsuario($usuario);
 
+        $metaSelecionada = (int) ($_GET['meta_id'] ?? 0);
+        if(count($contas) === 1){
+            $metaSelecionada = (int) $contas[0]['MTA_ID'];
+        }
+        if($metaSelecionada && !$this->metaModel->buscarPorUsuario($metaSelecionada, $usuario)){
+            $metaSelecionada = 0;
+        }
+
         // Uma única conta: sincroniza uma vez neste carregamento, sem redirect.
         // Não impede o acesso à lista local se a Meta estiver indisponível.
-        if(count($contas) === 1){
+        if(count($contas) === 1 && !isset($_GET['meta_id'])){
             $metaId = (int) ($contas[0]['MTA_ID'] ?? 0);
             if($metaId > 0){
                 try{
@@ -60,6 +68,11 @@ class TemplateController extends Controller
         $templates =
             $this->templateModel
             ->listarPorUsuario($usuario);
+        if($metaSelecionada){
+            $templates = array_values(array_filter($templates, function($t) use ($metaSelecionada){
+                return (int) $t['MTA_ID'] === $metaSelecionada;
+            }));
+        }
 
         $this->view(
             'templates/index',
@@ -69,7 +82,8 @@ class TemplateController extends Controller
 
                 'templates' => $templates,
 
-                'contas' => $contas
+                'contas' => $contas,
+                'metaSelecionada' => $metaSelecionada
 
             ]
         );
@@ -86,7 +100,7 @@ class TemplateController extends Controller
 
         if(!$this->metaModel->buscarPorUsuario($metaId, $usuario)){
             Session::flash('error', 'Conta Meta inválida.');
-            $this->redirect('template');
+            $this->redirect('template&meta_id=' . $metaId);
         }
 
 
@@ -122,14 +136,14 @@ class TemplateController extends Controller
                 (new TemplateMediaPreviewService())->removerCopia($previewLocal);
             }
             Session::flash('error', $e->getMessage());
-            $this->redirect('template');
+            $this->redirect('template&meta_id=' . $metaId);
         }
 
 
 
 
 
-        if(isset($response['id'])){
+        if(!empty($response['id']) && empty($response['error']) && (int)($response['http_code'] ?? 0) >= 200 && (int)($response['http_code'] ?? 0) < 300){
             if(in_array($headerTipo, ['IMAGE', 'VIDEO', 'DOCUMENT'], true) && !$previewLocal){
                 error_log('Template de mídia criado sem cópia local: ' . ($response['id'] ?? ''));
             }
@@ -152,7 +166,7 @@ class TemplateController extends Controller
                 if(!$salvo){
                     error_log('Falha ao persistir template Meta: ' . $response['id']);
                     Session::flash('error', 'Template criado na Meta, mas não foi salvo localmente. Contate o suporte antes de enviar mensagens.');
-                    $this->redirect('template');
+                    $this->redirect('template&meta_id=' . $metaId);
                 }
             }
 
@@ -179,7 +193,7 @@ class TemplateController extends Controller
 
 
         $this->redirect(
-            'template'
+            'template&meta_id=' . $metaId
         );
     }
 
@@ -234,12 +248,12 @@ class TemplateController extends Controller
         }
 
         Session::flash(
-            $sincronizado ? 'success' : 'error',
-            $sincronizado ? 'Templates sincronizados.' : 'Erro ao buscar templates.'
+            $sincronizado !== false ? 'success' : 'error',
+            $sincronizado === false ? 'Erro ao buscar templates.' : ($sincronizado === 0 ? 'Não existem templates a sincronizar nesta conta Meta.' : $sincronizado . ' template(s) sincronizado(s).')
         );
 
         $this->redirect(
-            'template'
+            'template&meta_id=' . $metaId
         );
     }
 
@@ -255,11 +269,11 @@ class TemplateController extends Controller
         $idsMeta = [];
         foreach($retorno['data'] as $template){
             $idsMeta[] = $template['id'];
-            $this->templateModel->salvarOuAtualizar($metaId, $template);
+            if(!$this->templateModel->salvarOuAtualizar($metaId, $template)) return false;
         }
 
         $this->templateModel->inativarAusentes($metaId, $idsMeta);
-        return true;
+        return count($idsMeta);
     }
 
     public function inativar()
