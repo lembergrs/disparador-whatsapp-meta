@@ -36,9 +36,8 @@ class MetaBillingConsumptionReversalService
         $this->db->beginTransaction();
         try{
             // A falha persistida pode ter chegado antes de existir a fila com WAMID.
-            foreach ([['disparo_manual_itens','DMI'], ['fila_envio','FIL']] as [$tabela,$prefixo]) {
-                $this->db->prepare("UPDATE {$tabela} SET {$prefixo}_Status='failed' WHERE {$prefixo}_MessageId=? AND {$prefixo}_Status IN ('aguardando_confirmacao','enviado','pending','processing')")->execute([$messageId]);
-            }
+            $this->db->prepare("UPDATE disparo_manual_itens SET DMI_Status='failed' WHERE DMI_MessageId=? AND DMI_Status IN ('aguardando_confirmacao','enviado','pending','processing')")->execute([$messageId]);
+            $this->db->prepare("UPDATE fila_envio SET FIL_Status='erro', FIL_DataAtualizacao=NOW() WHERE FIL_MessageId=? AND FIL_Status='enviado'")->execute([$messageId]);
             $origem = $this->localizarOrigem($messageId);
             if(!$origem || $origem['ano_mes'] !== date('Ym')){
                 $this->db->rollBack();
@@ -140,7 +139,7 @@ class MetaBillingConsumptionReversalService
                    f.FIL_ID AS origem_id
             FROM fila_envio f
             INNER JOIN campanhas c ON c.CAM_ID = f.CAM_ID
-            WHERE f.FIL_MessageId = ? AND f.FIL_DataEnvio IS NOT NULL AND f.FIL_Status = 'failed'
+            WHERE f.FIL_MessageId = ? AND f.FIL_DataEnvio IS NOT NULL AND f.FIL_Status = 'erro'
             LIMIT 1
         ");
         $sql->execute([$messageId]);
