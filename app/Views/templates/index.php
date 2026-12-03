@@ -162,10 +162,12 @@ method="POST"
 action="<?= BASE_URL; ?>/index.php?url=<?= $rotaTemplate; ?>/sincronizar"
 class="form-inline"
 >
+<?= \Core\Csrf::input(); ?>
 <?php if($modoPartner){ ?><input type="hidden" name="cliente_id" value="<?= $partnerClienteId; ?>"><?php } ?>
 
 <select
 name="meta"
+id="metaSincronizacaoTemplate"
 class="form-control mr-2"
 required
 >
@@ -176,7 +178,7 @@ Selecione a Conta Meta
 
 <?php foreach($contas as $conta){ ?>
 
-<option value="<?= $conta['MTA_ID']; ?>" <?= count($contas) === 1 ? 'selected' : ''; ?>>
+<option value="<?= $conta['MTA_ID']; ?>" <?= (int)($metaSelecionada ?? (count($contas) === 1 ? $conta['MTA_ID'] : 0)) === (int)$conta['MTA_ID'] ? 'selected' : ''; ?>>
 
 <?= $conta['MTA_Nome']; ?>
 
@@ -543,13 +545,14 @@ aria-label="Close"
 
 <select
 name="meta"
+id="metaCriacaoTemplate"
 class="form-control"
 required
 >
-
+<option value="">Selecione a Conta Meta</option>
 <?php foreach($contas as $conta){ ?>
 
-<option value="<?= $conta['MTA_ID']; ?>">
+<option value="<?= $conta['MTA_ID']; ?>" <?= (int)($metaSelecionada ?? (count($contas) === 1 ? $conta['MTA_ID'] : 0)) === (int)$conta['MTA_ID'] ? 'selected' : ''; ?>>
 
 <?= $conta['MTA_Nome']; ?>
 
@@ -838,6 +841,15 @@ Rodapé da mensagem.
 <script>
 
 $(document).ready(function(){
+    $("#modalNovoTemplate").on("show.bs.modal", function(){
+        $("#metaCriacaoTemplate").val($("#metaSincronizacaoTemplate").val() || "");
+    });
+    $("#metaSincronizacaoTemplate").on("change", function(){
+        if (<?= $modoPartner ? "true" : "false"; ?>) return;
+        const url = new URL(window.location.href);
+        url.searchParams.set("meta_id", this.value || "0");
+        window.location.href = url.toString();
+    });
 
     if (
         $('#tabelaTemplates').length &&
