@@ -6,7 +6,7 @@ $db->exec("CREATE TABLE consumo_mensal (CMS_ID INT PRIMARY KEY, CLI_ID INT, CMS_
 $db->exec("CREATE TABLE excedentes_mensais (CLI_ID INT, EXC_AnoMes CHAR(6), EXC_Mensagens INT, EXC_ValorUnitario DECIMAL(10,2), EXC_ValorTotal DECIMAL(10,2), EXC_Status VARCHAR(20) DEFAULT 'pendente') ENGINE=InnoDB");
 $db->exec("CREATE TABLE disparo_manual_itens (DMI_ID INT PRIMARY KEY, CLI_ID INT, DMI_MessageId VARCHAR(255), DMI_DataEnvio DATETIME, DMI_DataCadastro DATETIME, DMI_Status VARCHAR(40)) ENGINE=InnoDB");
 $db->exec("CREATE TABLE campanhas (CAM_ID INT PRIMARY KEY, CLI_ID INT) ENGINE=InnoDB");
-$db->exec("CREATE TABLE fila_envio (FIL_ID INT PRIMARY KEY, CAM_ID INT, FIL_MessageId VARCHAR(255), FIL_DataEnvio DATETIME, FIL_DataCadastro DATETIME, FIL_Status VARCHAR(40)) ENGINE=InnoDB");
+$db->exec("CREATE TABLE fila_envio (FIL_ID INT PRIMARY KEY, CAM_ID INT, FIL_MessageId VARCHAR(255), FIL_DataEnvio DATETIME, FIL_DataCadastro DATETIME, FIL_Status ENUM('pendente','processando','enviado','erro') DEFAULT 'pendente', FIL_DataAtualizacao DATETIME NULL) ENGINE=InnoDB");
 $db->exec("CREATE TABLE cobrancas (COB_ID INT PRIMARY KEY, CLI_ID INT, COB_Status VARCHAR(30), COB_Tipo VARCHAR(30), COB_AdicionaisCentavos INT, COB_DataVencimento DATE) ENGINE=InnoDB");
 foreach (['20260922_create_consumo_estornos_meta.sql','20261123_create_consumo_envios_meta.sql'] as $file) $db->exec(file_get_contents(__DIR__.'/../database/migrations/'.$file));
 $m=date('Ym');
@@ -32,4 +32,15 @@ foreach (['faturado','pago'] as $i=>$status) {
     check(!$s->processar('w'.(3+$i),['codigo'=>'131049']),'status financeiro protegido');
     check((int)$db->query('SELECT CMS_Mensagens FROM consumo_mensal')->fetchColumn()===11,'saldo preservado');
 }
+$db->exec("UPDATE excedentes_mensais SET EXC_Status='pendente'");
+$db->exec("INSERT INTO campanhas VALUES (30,1)");
+$db->exec("INSERT INTO fila_envio (FIL_ID,CAM_ID,FIL_MessageId,FIL_DataEnvio,FIL_DataCadastro,FIL_Status) VALUES (30,30,'camp30',NOW(),NOW(),'enviado')");
+$db->exec("INSERT INTO consumo_envios_meta VALUES ('camp30',1,'$m',NOW())");
+check($s->processar('camp30',['codigo'=>'131042']),'estorno campanha');
+check($db->query("SELECT FIL_Status FROM fila_envio WHERE FIL_ID=30")->fetchColumn()==='erro','enum campanha');
+check($db->query("SELECT FIL_DataAtualizacao FROM fila_envio WHERE FIL_ID=30")->fetchColumn()!==null,'timestamp campanha');
+check((int)$db->query("SELECT COUNT(*) FROM consumo_estornos_meta WHERE CEM_MessageId='camp30' AND CEM_Origem='campanha' AND CEM_OrigemId=30")->fetchColumn()===1,'registro estorno campanha');
+check((int)$db->query('SELECT CMS_Mensagens FROM consumo_mensal')->fetchColumn()===10,'saldo campanha');
+check(!$s->reconciliar('camp30'),'duplicidade campanha');
+check((int)$db->query('SELECT CMS_Mensagens FROM consumo_mensal')->fetchColumn()===10,'saldo sem duplicidade');
 echo "Integration OK\n";
