@@ -247,10 +247,11 @@ class Campanha
 
         ");
 
-        return $sql->execute([
+        $sql->execute([
             $id,
             $clienteId
         ]);
+        return $sql->rowCount() === 1;
     }
 
     public function buscarContatoExemplo($campanhaId)
