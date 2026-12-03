@@ -149,6 +149,10 @@ class CampanhaQueueService
             $resumo['reservados']++;
 
             try{
+                if(!$this->campanhaEmExecucao((int) $campanha['CAM_ID'])){
+                    $this->liberarReservaCancelada($item, $workerId);
+                    continue;
+                }
                 $validacao = $this->validator->validarEnvio(
                     (int) $campanha['CLI_ID'],
                     (int) $template['MTA_ID'],
@@ -170,6 +174,11 @@ class CampanhaQueueService
                 $parametros = $this->montarParametros($item, $variaveis);
                 if(!$this->rateLimiter->aguardarSlot((int) $template['MTA_ID'])){
                     $this->reagendarContencaoRateLimiter($item['FIL_ID']);
+                    continue;
+                }
+
+                if(!$this->campanhaEmExecucao((int) $campanha['CAM_ID'])){
+                    $this->liberarReservaCancelada($item, $workerId);
                     continue;
                 }
 
@@ -221,6 +230,25 @@ class CampanhaQueueService
         return $resumo;
     }
 
+    private function campanhaEmExecucao(int $campanhaId): bool
+    {
+        $stmt = $this->db->prepare("SELECT CAM_Status FROM campanhas WHERE CAM_ID = ?");
+        $stmt->execute([$campanhaId]);
+        return $stmt->fetchColumn() === 'processando';
+    }
+
+    private function liberarReservaCancelada(array $item, string $workerId): void
+    {
+        $this->db->prepare("
+            UPDATE fila_envio
+            SET FIL_Status = 'pendente', FIL_WorkerId = NULL,
+                FIL_DataReserva = NULL, FIL_DataAtualizacao = NOW(),
+                FIL_Tentativas = GREATEST(FIL_Tentativas - 1, 0)
+            WHERE FIL_ID = ? AND FIL_WorkerId = ?
+            AND FIL_Status = 'processando' AND FIL_MessageId IS NULL
+        ")->execute([$item['FIL_ID'], $workerId]);
+    }
+
     private function buscarTemplate(int $templateId)
     {
         $stmt = $this->db->prepare("
@@ -254,6 +282,7 @@ class CampanhaQueueService
         $itens = [];
 
         for($i = 0; $i < $limite; $i++){
+            if(!$this->campanhaEmExecucao($campanhaId)) break;
             $item = $this->reservarProximoItemCampanha($campanhaId, $workerId);
 
             if(!$item){
@@ -514,7 +543,7 @@ class CampanhaQueueService
             $this->db->prepare("
                 UPDATE campanhas
                 SET CAM_Status = 'finalizada'
-                WHERE CAM_ID = ?
+                WHERE CAM_ID = ? AND CAM_Status = 'processando'
             ")->execute([$campanhaId]);
         }
     }

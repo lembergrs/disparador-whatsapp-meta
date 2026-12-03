@@ -313,14 +313,11 @@ class="btn btn-secondary"
 
 <?php if(in_array($campanha['CAM_Status'], ['rascunho','agendada','processando'])){ ?>
 
-<a
-href="#" data-post-url="<?= BASE_URL; ?>/index.php?url=campanha/cancelar&id=<?= (int) $campanha['CAM_ID']; ?>"
-class="btn btn-danger"
-onclick="return confirm('Deseja cancelar esta campanha?')"
->
-    <i class="fas fa-ban"></i>
-    Cancelar Campanha
-</a>
+<form method="POST" action="<?= BASE_URL; ?>/index.php?url=campanha/cancelar" class="d-inline" onsubmit="return confirm('Cancelar os envios restantes? Mensagens já encaminhadas não podem ser canceladas.')">
+    <?= \Core\Csrf::input(); ?>
+    <input type="hidden" name="id" value="<?= (int) $campanha['CAM_ID']; ?>">
+    <button type="submit" class="btn btn-danger btn-sm"><i class="fas fa-ban"></i> Cancelar Campanha</button>
+</form>
 
 <?php } ?>
 
