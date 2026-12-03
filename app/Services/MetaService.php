@@ -670,61 +670,38 @@ class MetaService
 
     public function buscarTemplates()
     {
-        $url =
-
-            rtrim(
-                $this->conta['MTA_UrlBase'],
-                '/'
-            )
-
-            . '/'
-
-            . $this->conta['MTA_WabaId']
-
-            . '/message_templates';
-
-
-
-
-
-        $curl = curl_init();
-
-
-
-
-
-        curl_setopt_array($curl, [
-
-            CURLOPT_URL => $url,
-
-            CURLOPT_RETURNTRANSFER => true,
-
-            CURLOPT_HTTPHEADER => [
-
-                'Authorization: Bearer '
-                . $this->conta['MTA_Token']
-
-            ]
-
-        ]);
-
-
-
-
-
-        $response =
-            curl_exec($curl);
-
-        curl_close($curl);
-
-
-
-
-
-        return json_decode(
-            $response,
-            true
-        );
+        $base = rtrim($this->conta['MTA_UrlBase'], '/') . '/' . $this->conta['MTA_WabaId'] . '/message_templates';
+        $dados = [];
+        $cursor = null;
+        $vistos = [];
+        do {
+            $url = $base . '?' . http_build_query(array_filter(['limit' => 100, 'after' => $cursor], static function($v){return $v !== null;}));
+            $curl = curl_init();
+            curl_setopt_array($curl, [
+                CURLOPT_URL => $url,
+                CURLOPT_RETURNTRANSFER => true,
+                CURLOPT_CONNECTTIMEOUT => 10,
+                CURLOPT_TIMEOUT => 30,
+                CURLOPT_HTTPHEADER => ['Authorization: Bearer ' . $this->conta['MTA_Token']]
+            ]);
+            $response = curl_exec($curl);
+            $http = curl_getinfo($curl, CURLINFO_HTTP_CODE);
+            $erro = curl_error($curl);
+            curl_close($curl);
+            $ret = json_decode((string)$response, true);
+            if($erro || $http < 200 || $http >= 300 || !is_array($ret) || !empty($ret['error']) || !isset($ret['data']) || !is_array($ret['data'])){
+                return ['error' => ['message' => $ret['error']['message'] ?? ($erro ?: 'Resposta inválida da Meta.'), 'code' => $ret['error']['code'] ?? null], 'http_code' => $http];
+            }
+            foreach($ret['data'] as $t){
+                if(!is_array($t) || empty($t['id'])) return ['error' => ['message' => 'Template inválido na resposta da Meta.']];
+                $dados[(string)$t['id']] = $t;
+            }
+            if(empty($ret['paging']['next'])) break;
+            $cursor = $ret['paging']['cursors']['after'] ?? null;
+            if(!$cursor || isset($vistos[$cursor])) return ['error' => ['message' => 'Paginação incompleta da Meta.']];
+            $vistos[$cursor] = true;
+        } while(true);
+        return ['data' => array_values($dados)];
     }
 
     public function criarTemplate($dados)
