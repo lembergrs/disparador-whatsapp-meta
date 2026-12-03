@@ -11,4 +11,7 @@ check(substr_count($controller, 'private function sincronizarConta(') === 1, 'lo
 check(strpos($controller, 'catch(\\Throwable $e)') !== false, 'falhas na Meta nao impedem pagina');
 check(strpos($view, 'count($contas) === 1') !== false && strpos($view, "'selected'") !== false, 'unica conta preselecionada');
 check(strpos($view, 'Sincronizar Templates') !== false, 'botao manual preservado');
+check(strpos($controller, "'template&meta_id='") !== false, 'preserva conta no redirect');
+check(strpos($controller, 'Não existem templates a sincronizar') !== false, 'mensagem de lista vazia');
+check(strpos($view, 'metaCriacaoTemplate') !== false && strpos($view, 'metaSincronizacaoTemplate') !== false, 'seletores independentes com preseleção');
 echo "Template single-account sync checks passed\n";
