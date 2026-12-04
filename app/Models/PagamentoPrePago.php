@@ -1,0 +1,85 @@
+<?php
+
+namespace Models;
+
+use Core\Database;
+use PDO;
+
+final class PagamentoPrePago
+{
+    public const ORIGEM = 'pre_pago';
+
+    private PDO $db;
+
+    public function __construct(?PDO $db = null)
+    {
+        $this->db = $db ?? Database::getInstance();
+    }
+
+    public function buscar(int $cobrancaId): ?array
+    {
+        $stmt = $this->db->prepare('SELECT * FROM pre_pago_pagamentos WHERE COB_ID = ?');
+        $stmt->execute([$cobrancaId]);
+
+        return $stmt->fetch(PDO::FETCH_ASSOC) ?: null;
+    }
+
+    public function buscarPorChave(int $clienteId, string $chave): ?array
+    {
+        $stmt = $this->db->prepare('SELECT * FROM pre_pago_pagamentos WHERE CLI_ID = ? AND PPP_Chave = ?');
+        $stmt->execute([$clienteId, $chave]);
+
+        return $stmt->fetch(PDO::FETCH_ASSOC) ?: null;
+    }
+
+    public function possuiAtivacaoAberta(int $clienteId): bool
+    {
+        $stmt = $this->db->prepare("SELECT 1 FROM pre_pago_pagamentos p JOIN cobrancas c ON c.COB_ID = p.COB_ID
+            WHERE p.CLI_ID = ? AND p.PPP_AtivacaoCentavos > 0 AND c.COB_Status IN ('pendente', 'vencido') LIMIT 1");
+        $stmt->execute([$clienteId]);
+
+        return (bool) $stmt->fetchColumn();
+    }
+
+    public function registrar(int $cobrancaId, int $clienteId, int $planoId, string $chave, array $composicao): void
+    {
+        $stmt = $this->db->prepare(
+            'INSERT INTO pre_pago_pagamentos (COB_ID, CLI_ID, PLA_ID, PPP_Chave, PPP_AtivacaoCentavos,
+                PPP_RecargaCentavos, PPP_VagaCentavos, PPP_Discriminacao) VALUES (?, ?, ?, ?, ?, ?, ?, ?)'
+        );
+        $stmt->execute([
+            $cobrancaId, $clienteId, $planoId, $chave, $composicao['ativacao_centavos'],
+            $composicao['recarga_centavos'], $composicao['vaga_centavos'], $composicao['discriminacao']
+        ]);
+    }
+
+    public function contarVagas(int $clienteId): int
+    {
+        $stmt = $this->db->prepare('SELECT COUNT(*) FROM pre_pago_vagas WHERE CLI_ID = ? AND PPV_ReembolsadoEm IS NULL');
+        $stmt->execute([$clienteId]);
+
+        return (int) $stmt->fetchColumn();
+    }
+
+    public function registrarOcupacao(int $clienteId, int $indice): void
+    {
+        $stmt = $this->db->prepare('SELECT PPV_ID FROM pre_pago_vagas WHERE CLI_ID = ? AND PPV_ReembolsadoEm IS NULL
+            ORDER BY PPV_ID LIMIT 1 OFFSET ? FOR UPDATE');
+        $stmt->bindValue(1, $clienteId, PDO::PARAM_INT);
+        $stmt->bindValue(2, $indice, PDO::PARAM_INT);
+        $stmt->execute();
+        $vagaId = $stmt->fetchColumn();
+        if (!$vagaId) {
+            throw new \LogicException('Vaga adicional de usuário indisponível.');
+        }
+
+        $stmt = $this->db->prepare('UPDATE pre_pago_vagas SET PPV_PrimeiraOcupacaoEm = COALESCE(PPV_PrimeiraOcupacaoEm, NOW()) WHERE PPV_ID = ?');
+        $stmt->execute([$vagaId]);
+    }
+
+    public function concederVaga(int $cobrancaId, int $clienteId, string $pagoEm): void
+    {
+        $stmt = $this->db->prepare('INSERT INTO pre_pago_vagas (COB_ID, CLI_ID, PPV_PagoEm) VALUES (?, ?, ?)');
+        $stmt->execute([$cobrancaId, $clienteId, $pagoEm]);
+    }
+}

@@ -53,4 +53,133 @@ conferir(['disponivel'=>1000,'reservado'=>0], $s->saldo(2));
 $lotes = $db->query('SELECT REC_DisponivelCentavos, REC_ReservadoCentavos FROM creditos_recargas WHERE CLI_ID=1 ORDER BY REC_ID')->fetchAll(PDO::FETCH_NUM);
 conferir([[0,0],[5500,0]], array_map(function ($linha) { return array_map('intval', $linha); }, $lotes));
 conferir(6, (int) $db->query('SELECT COUNT(*) FROM creditos_movimentacoes')->fetchColumn());
+$db->beginTransaction();
+conferir(true, $s->creditarPagamentoConfirmado(1, 104, 2500, '2026-12-02 10:00:00')['creditado']);
+conferir(false, $s->creditarPagamentoConfirmado(1, 104, 2500, '2026-12-02 10:00:00')['creditado']);
+conferir(true, $db->inTransaction());
+conferir(['disponivel'=>8000,'reservado'=>0], $s->saldo(1));
+$db->rollBack();
+conferir(['disponivel'=>5500,'reservado'=>0], $s->saldo(1));
+conferir(6, (int) $db->query('SELECT COUNT(*) FROM creditos_movimentacoes')->fetchColumn());
 echo "OK: carteira, FIFO, isolamento e idempotencia.\n";
+
+spl_autoload_register(static function (string $classe): void {
+    $arquivo = __DIR__ . '/../app/' . str_replace('\\', '/', $classe) . '.php';
+    if (is_file($arquivo)) {
+        require_once $arquivo;
+    }
+});
+$instancia = new ReflectionProperty(Core\Database::class, 'instance');
+$instancia->setValue(null, $db);
+$db->exec("ALTER TABLE planos ADD PLA_Nome VARCHAR(60), ADD PLA_Ativo CHAR(1), ADD PLA_Publico CHAR(1), ADD PLA_LimiteNumeros INT, ADD PLA_LimiteUsuarios INT");
+$db->exec("INSERT INTO planos VALUES (10, 'pre_pago', 5000, 3, 1000, 2500, 'Pré-pago', 'S', 'N', 1, 2)");
+$db->exec("CREATE TABLE clientes (
+    CLI_ID INT PRIMARY KEY, CLI_Plano_DR INT NULL, CLI_StatusPagamento VARCHAR(20),
+    CLI_StatusCadastro VARCHAR(20), CLI_Ativo CHAR(1), CLI_DataLiberacao DATETIME,
+    CLI_ProviderCustomerId VARCHAR(50)
+) ENGINE=InnoDB");
+$db->exec("INSERT INTO clientes (CLI_ID, CLI_StatusPagamento, CLI_StatusCadastro, CLI_Ativo, CLI_ProviderCustomerId)
+    VALUES (3, 'pendente', 'ativo', 'S', 'cus_teste')");
+$db->exec("CREATE TABLE cobrancas (
+    COB_ID INT AUTO_INCREMENT PRIMARY KEY, CLI_ID INT, PLA_ID INT, COB_Valor DECIMAL(12,2),
+    COB_Status VARCHAR(20), COB_Forma VARCHAR(20), COB_DataVencimento DATE, COB_DataVencimentoEfetivo DATE,
+    COB_DataPagamento DATETIME, COB_Origem VARCHAR(30), COB_Provider VARCHAR(15),
+    COB_ProviderCustomerId VARCHAR(100), COB_ProviderPaymentId VARCHAR(100), COB_ProviderStatus VARCHAR(100),
+    COB_ProviderPayload TEXT, COB_LinkPagamento VARCHAR(255), COB_PixCopiaCola TEXT, COB_QrCode TEXT
+) ENGINE=InnoDB");
+$db->exec("CREATE TABLE cobranca_eventos (
+    CEV_ID BIGINT AUTO_INCREMENT PRIMARY KEY, COB_ID INT, CEV_Provider VARCHAR(15), CEV_ProviderEventId VARCHAR(100),
+    CEV_Evento VARCHAR(100), CEV_Status VARCHAR(100), CEV_Payload TEXT,
+    UNIQUE KEY evento_unico (CEV_Provider, CEV_ProviderEventId)
+) ENGINE=InnoDB");
+foreach (explode(';', file_get_contents(__DIR__ . '/../database/migrations/20261204_create_pre_pago_pagamentos.sql')) as $sql) {
+    if (trim($sql) !== '') {
+        $db->exec($sql);
+    }
+}
+$gateway = new class extends Services\AsaasService {
+    public array $pagamentos = [];
+    public array $payloads = [];
+
+    public function __construct() {}
+
+    public function request($method, $endpoint, $payload = null)
+    {
+        $id = 'pay_' . (count($this->pagamentos) + 1);
+        $this->payloads[$id] = $payload;
+        $this->pagamentos[$id] = $payload + ['id' => $id, 'status' => 'PENDING'];
+        return ['sucesso' => true, 'response' => $this->pagamentos[$id]];
+    }
+
+    public function buscarCobrancaPorReferenciaExterna($externalReference)
+    {
+        return ['sucesso' => true, 'response' => ['data' => array_values(array_filter(
+            $this->pagamentos,
+            static fn (array $payment): bool => $payment['externalReference'] === $externalReference
+        ))]];
+    }
+
+    public function consultarCobranca($providerPaymentId)
+    {
+        return ['sucesso' => true, 'response' => $this->pagamentos[$providerPaymentId]];
+    }
+
+    public function buscarPixQrCode($providerPaymentId)
+    {
+        return ['sucesso' => true, 'response' => ['payload' => 'pix-teste']];
+    }
+};
+$assinaturas = new class {
+    public function buscarAtualPorCliente($clienteId) { return null; }
+};
+$metas = new class {
+    public function validarLimiteNumerosPlano($clienteId, $limite) { return ['permitido' => true]; }
+};
+$workflow = new Services\FinanceiroWorkflowService(
+    assinaturas: $assinaturas,
+    asaas: $gateway,
+    metas: $metas
+);
+$plano = (new Models\Plano())->buscar(10);
+conferir(5000, Services\ComposicaoPagamentoPrePago::ativacao($plano)['total_centavos']);
+rejeitar(fn () => Services\ComposicaoPagamentoPrePago::ativacao($plano, 999));
+
+$ativacao = $workflow->criarCobrancaPrePago(3, 10, 'ativacao', 'ativacao-3', 1251);
+conferir(true, $ativacao['sucesso']);
+conferir('PIX', $gateway->payloads['pay_1']['billingType']);
+conferir(62.51, $gateway->payloads['pay_1']['value']);
+conferir($ativacao['cobranca_id'], $workflow->criarCobrancaPrePago(3, 10, 'ativacao', 'ativacao-3', 1251)['cobranca_id']);
+conferir(1, count($gateway->payloads));
+rejeitar(fn () => $workflow->criarCobrancaPrePago(3, 10, 'ativacao', 'outra-chave', 1251));
+rejeitar(fn () => $workflow->criarCobrancaPrePago(3, 10, 'ativacao', 'ativacao-3', 1500));
+
+$confirmar = static function (string $id, string $evento, array $campos = []) use ($gateway, $workflow): array {
+    return $workflow->processarPagamentoWebhook([
+        'id' => $id . '_' . $evento,
+        'event' => $evento,
+        'payment' => $campos + $gateway->pagamentos[$id],
+    ]);
+};
+rejeitar(fn () => $confirmar('pay_1', 'PAYMENT_RECEIVED', ['status' => 'RECEIVED', 'value' => 62.52]));
+rejeitar(fn () => $confirmar('pay_1', 'PAYMENT_RECEIVED', ['status' => 'RECEIVED', 'customer' => 'outro']));
+conferir(['disponivel'=>0, 'reservado'=>0], $s->saldo(3));
+conferir('pago', $confirmar('pay_1', 'PAYMENT_RECEIVED', ['status' => 'RECEIVED'])['status']);
+conferir(true, $confirmar('pay_1', 'PAYMENT_RECEIVED', ['status' => 'RECEIVED'])['ignorado']);
+conferir(true, $confirmar('pay_1', 'PAYMENT_CONFIRMED', ['status' => 'CONFIRMED'])['ignorado']);
+conferir(['disponivel'=>1251, 'reservado'=>0], $s->saldo(3));
+conferir('pago', (new Models\Cliente())->buscar(3)['CLI_StatusPagamento']);
+
+$recarga = $workflow->criarCobrancaPrePago(3, 10, 'recarga', 'recarga-3', 1100);
+conferir(true, $recarga['sucesso']);
+conferir(false, (new Models\Cobranca())->buscarPendentePorCliente(3));
+conferir('vencido', $confirmar('pay_2', 'PAYMENT_OVERDUE', ['status' => 'OVERDUE'])['status']);
+conferir('pago', (new Models\Cliente())->buscar(3)['CLI_StatusPagamento']);
+conferir('pago', $confirmar('pay_2', 'PAYMENT_RECEIVED', ['status' => 'RECEIVED'])['status']);
+conferir(['disponivel'=>2351, 'reservado'=>0], $s->saldo(3));
+
+$vaga = $workflow->criarCobrancaPrePago(3, 10, 'vaga', 'vaga-3');
+conferir(true, $vaga['sucesso']);
+conferir('pago', $confirmar('pay_3', 'PAYMENT_RECEIVED', ['status' => 'RECEIVED'])['status']);
+conferir(1, (int) $db->query('SELECT COUNT(*) FROM pre_pago_vagas WHERE CLI_ID = 3 AND PPV_PrimeiraOcupacaoEm IS NULL')->fetchColumn());
+conferir(['disponivel'=>2351, 'reservado'=>0], $s->saldo(3));
+echo "OK: Pix pré-pago, composição, titularidade, cobrança vencida, ativação, recarga e vaga.\n";

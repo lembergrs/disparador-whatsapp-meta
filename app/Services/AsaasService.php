@@ -159,6 +159,18 @@ class AsaasService
         return $this->request('POST', '/payments', $payload);
     }
 
+    public function criarPixPrePago(string $customerId, string $vencimento, string $referencia, array $composicao): array
+    {
+        return $this->request('POST', '/payments', [
+            'customer' => $customerId,
+            'billingType' => 'PIX',
+            'dueDate' => $vencimento,
+            'value' => (float) ComposicaoPagamentoPrePago::valorDecimal($composicao['total_centavos']),
+            'description' => $composicao['discriminacao'],
+            'externalReference' => $referencia,
+        ]);
+    }
+
     private function composicaoMonetariaCobranca(array $cobranca): array
     {
         if(!array_key_exists('COB_ValorBaseCentavos', $cobranca) || $cobranca['COB_ValorBaseCentavos'] === null){

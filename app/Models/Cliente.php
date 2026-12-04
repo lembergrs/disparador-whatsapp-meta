@@ -151,6 +151,14 @@ class Cliente
 
 
 
+    public function buscarParaAtualizacao(int $clienteId): ?array
+    {
+        $stmt = $this->db->prepare('SELECT * FROM clientes WHERE CLI_ID = ? FOR UPDATE');
+        $stmt->execute([$clienteId]);
+
+        return $stmt->fetch(PDO::FETCH_ASSOC) ?: null;
+    }
+
     public function salvar($dados)
     {
         $sql = $this->db->prepare("

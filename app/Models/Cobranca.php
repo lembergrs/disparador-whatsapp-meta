@@ -17,12 +17,16 @@ class Cobranca
 
     public function buscarPendentePorCliente($clienteId)
     {
+        $filtroOrigem = $this->colunaExiste('cobrancas', 'COB_Origem')
+            ? "AND (c.COB_Origem IS NULL OR c.COB_Origem <> 'pre_pago')"
+            : '';
         $sql = $this->db->prepare("
             SELECT c.*, p.PLA_Nome
             FROM cobrancas c
             LEFT JOIN planos p ON p.PLA_ID = c.PLA_ID
             WHERE c.CLI_ID = ?
             AND c.COB_Status = 'pendente'
+            {$filtroOrigem}
             ORDER BY c.COB_ID DESC
             LIMIT 1
         ");
@@ -149,13 +153,14 @@ class Cobranca
             ':plano',
             ':valor',
             "'pendente'",
-            "'bolepix'",
+            ':forma',
             ':vencimento'
         ];
         $params = [
             ':cliente' => $dados['cliente'],
             ':plano' => $dados['plano'],
             ':valor' => $dados['valor'],
+            ':forma' => $dados['forma'] ?? 'bolepix',
             ':vencimento' => $dados['vencimento']
         ];
 

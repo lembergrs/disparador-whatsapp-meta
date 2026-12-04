@@ -8,6 +8,7 @@ use Models\Cobranca;
 use Models\FinanceiroTransacao;
 use Models\MetaConta;
 use Models\Plano;
+use Models\PagamentoPrePago;
 use Models\ParceiroFinanceiro;
 use Services\Indicacao\IndicacaoDescontoService;
 use Services\Indicacao\IndicacaoAuditoriaService;
@@ -57,6 +58,9 @@ class FinanceiroWorkflowService
         if(!$plano){
             throw new \DomainException('Plano inválido.');
         }
+        if(PlanoPrePagoConfigService::ehPrePago($plano)){
+            throw new \DomainException('A contratação do pré-pago ainda não está disponível.');
+        }
         $limite = $this->metas->validarLimiteNumerosPlano($clienteId, $plano['PLA_LimiteNumeros']);
         if(empty($limite['permitido'])){
             throw new \DomainException($limite['mensagem']);
@@ -88,6 +92,175 @@ class FinanceiroWorkflowService
         return array_merge($integracao, ['cobranca_id'=>(int) $cobrancaId, 'plano'=>$plano]);
     }
 
+    /**
+     * Fluxo interno de homologação. A contratação pública permanece desabilitada.
+     */
+    public function criarCobrancaPrePago(int $clienteId, int $planoId, string $tipo, string $chave, int $recargaCentavos = 0): array
+    {
+        if (!preg_match('/^[A-Za-z0-9_-]{1,100}$/D', $chave)) {
+            throw new \DomainException('Chave inválida para cobrança pré-paga.');
+        }
+
+        $pagamentos = new PagamentoPrePago();
+        $cobrancaId = $this->transacao->executar(function () use ($pagamentos, $clienteId, $planoId, $tipo, $chave, $recargaCentavos) {
+            $cliente = $this->clientes->buscarParaAtualizacao($clienteId);
+            $plano = $this->planos->buscar($planoId);
+            if (!$cliente || !$plano || !PlanoPrePagoConfigService::ehPrePago($plano)) {
+                throw new \DomainException('Cliente ou plano pré-pago inválido.');
+            }
+
+            $existente = $pagamentos->buscarPorChave($clienteId, $chave);
+            if ($existente) {
+                $composicao = ComposicaoPagamentoPrePago::persistida($existente);
+                $tipoOriginal = $composicao['ativacao_centavos'] > 0 ? 'ativacao'
+                    : ($composicao['vaga_centavos'] > 0 ? 'vaga' : 'recarga');
+                if ((int) $existente['PLA_ID'] !== $planoId || $tipoOriginal !== $tipo
+                    || $composicao['recarga_centavos'] !== $recargaCentavos) {
+                    throw new \DomainException('A chave já identifica uma cobrança com outros dados.');
+                }
+                return (int) $existente['COB_ID'];
+            }
+
+            $composicao = match ($tipo) {
+                'ativacao' => ComposicaoPagamentoPrePago::ativacao($plano, $recargaCentavos),
+                'recarga' => ComposicaoPagamentoPrePago::recarga($plano, $recargaCentavos),
+                'vaga' => ComposicaoPagamentoPrePago::vagaAdicional($plano),
+                default => throw new \DomainException('Finalidade de cobrança pré-paga inválida.'),
+            };
+            if ($tipo === 'vaga' && $recargaCentavos !== 0) {
+                throw new \DomainException('A vaga adicional deve ser paga em um Pix separado.');
+            }
+            $this->validarClientePrePago($cliente, $plano, $tipo === 'ativacao');
+            if ($tipo === 'ativacao' && $pagamentos->possuiAtivacaoAberta($clienteId)) {
+                throw new \DomainException('Já existe um Pix de ativação em aberto.');
+            }
+
+            $vencimento = date('Y-m-d', strtotime('+3 days'));
+            $id = (int) $this->cobrancas->criar([
+                'cliente' => $clienteId,
+                'plano' => $planoId,
+                'valor' => ComposicaoPagamentoPrePago::valorDecimal($composicao['total_centavos']),
+                'forma' => 'pix',
+                'vencimento' => $vencimento,
+                'vencimento_efetivo' => $vencimento,
+                'origem' => PagamentoPrePago::ORIGEM,
+                'provider' => 'asaas',
+                'provider_status' => 'local_pendente',
+            ]);
+            $pagamentos->registrar($id, $clienteId, $planoId, $chave, $composicao);
+            return $id;
+        });
+
+        return array_merge($this->integrarPixPrePago($clienteId, $cobrancaId, $pagamentos), ['cobranca_id' => $cobrancaId]);
+    }
+
+    private function validarClientePrePago(array $cliente, array $plano, bool $ativacao): void
+    {
+        $clienteId = (int) $cliente['CLI_ID'];
+        $jaAtivo = (int) $cliente['CLI_Plano_DR'] === (int) $plano['PLA_ID']
+            && ($cliente['CLI_StatusPagamento'] ?? '') === 'pago'
+            && ($cliente['CLI_StatusCadastro'] ?? '') === 'ativo';
+
+        if (!$ativacao) {
+            if (!$jaAtivo || ($cliente['CLI_Ativo'] ?? '') !== 'S') {
+                throw new \DomainException('O cliente precisa ter pré-pago ativo.');
+            }
+            return;
+        }
+
+        if ($jaAtivo || $this->assinaturas->buscarAtualPorCliente($clienteId)) {
+            throw new \DomainException('O cliente já possui um contrato em aberto.');
+        }
+        $limite = $this->metas->validarLimiteNumerosPlano($clienteId, $plano['PLA_LimiteNumeros']);
+        if (empty($limite['permitido'])) {
+            throw new \DomainException($limite['mensagem']);
+        }
+    }
+
+    private function integrarPixPrePago(int $clienteId, int $cobrancaId, PagamentoPrePago $pagamentos): array
+    {
+        return $this->cobrancas->comLockIntegracao($cobrancaId, function () use ($clienteId, $cobrancaId, $pagamentos) {
+            $cobranca = $this->cobrancas->buscar($cobrancaId);
+            $cliente = $this->clientes->buscar($clienteId);
+            $composicao = ComposicaoPagamentoPrePago::persistida($pagamentos->buscar($cobrancaId));
+            $referencia = 'pre_pago_' . $cobrancaId;
+
+            if (($cobranca['COB_Origem'] ?? '') !== PagamentoPrePago::ORIGEM || (int) $cobranca['CLI_ID'] !== $clienteId) {
+                throw new \DomainException('Cobrança pré-paga inválida.');
+            }
+            if ($cobranca['COB_Status'] === 'pago') {
+                return ['sucesso' => true, 'status' => 'pago'];
+            }
+            if ($cobranca['COB_Status'] === 'cancelado') {
+                throw new \DomainException('O Pix pré-pago foi cancelado.');
+            }
+
+            $customerId = trim((string) ($cobranca['COB_ProviderCustomerId'] ?? $cliente['CLI_ProviderCustomerId'] ?? ''));
+            if ($customerId === '') {
+                $resposta = $this->asaas->criarOuAtualizarCliente($cliente);
+                $customerId = (string) ($resposta['response']['id'] ?? '');
+                if (empty($resposta['sucesso']) || $customerId === '') {
+                    return ['sucesso' => false, 'mensagem' => 'Não foi possível cadastrar o cliente no Asaas.'];
+                }
+                $this->clientes->atualizarProviderPagamento($clienteId, 'asaas', $customerId);
+            }
+
+            $idExterno = (string) ($cobranca['COB_ProviderPaymentId'] ?? '');
+            $consulta = $idExterno === ''
+                ? $this->asaas->buscarCobrancaPorReferenciaExterna($referencia)
+                : $this->asaas->consultarCobranca($idExterno);
+            if (empty($consulta['sucesso'])) {
+                return ['sucesso' => false, 'mensagem' => 'Não foi possível consultar o Pix no Asaas.'];
+            }
+            $encontradas = $idExterno === '' ? ($consulta['response']['data'] ?? []) : [$consulta['response']];
+            if (count($encontradas) > 1) {
+                throw new \DomainException('O Pix possui mais de uma cobrança externa e precisa ser conciliado.');
+            }
+            $payment = reset($encontradas);
+            if (!$payment) {
+                if ($cobranca['COB_ProviderStatus'] !== 'local_pendente' || $cobranca['COB_Status'] !== 'pendente') {
+                    return ['sucesso' => false, 'mensagem' => 'A criação do Pix aguarda conciliação com o Asaas.'];
+                }
+                if (!$this->cobrancas->atualizarIntegracaoProvider($cobrancaId, [
+                    'provider_customer_id' => $customerId, 'provider_status' => 'pre_pago_criacao_iniciada'
+                ])) {
+                    throw new \RuntimeException('Não foi possível registrar a tentativa de criação do Pix.');
+                }
+                $resposta = $this->asaas->criarPixPrePago($customerId, $cobranca['COB_DataVencimento'], $referencia, $composicao);
+                if (empty($resposta['sucesso'])) {
+                    return ['sucesso' => false, 'mensagem' => 'A criação do Pix aguarda conciliação com o Asaas.'];
+                }
+                $payment = $resposta['response'];
+            }
+
+            ComposicaoPagamentoPrePago::conferirPix($payment, $customerId, $referencia, $composicao['total_centavos']);
+            $paymentId = (string) ($payment['id'] ?? '');
+            if ($paymentId === '' || ($idExterno !== '' && $paymentId !== $idExterno)) {
+                throw new \DomainException('Identificador do Pix divergente.');
+            }
+            if (!$this->cobrancas->atualizarIntegracaoProvider($cobrancaId, [
+                'provider_customer_id' => $customerId,
+                'provider_payment_id' => $paymentId,
+                'link_pagamento' => $payment['invoiceUrl'] ?? null,
+            ])) {
+                throw new \RuntimeException('Não foi possível vincular o Pix à cobrança.');
+            }
+
+            $status = (string) ($payment['status'] ?? '');
+            if (in_array($status, ['RECEIVED', 'CONFIRMED'], true)) {
+                return $this->processarPagamentoWebhook(['event' => 'PAYMENT_' . $status, 'payment' => $payment])
+                    + ['sucesso' => true];
+            }
+
+            $pix = $this->asaas->buscarPixQrCode($paymentId);
+            $dados = !empty($pix['sucesso']) ? ($pix['response'] ?? []) : [];
+            $this->cobrancas->atualizarIntegracaoProvider($cobrancaId, [
+                'pix_copia_cola' => $dados['payload'] ?? null, 'qr_code' => $dados['encodedImage'] ?? null,
+            ]);
+            return ['sucesso' => !empty($dados['payload']) || $this->linkPagamentoValido($payment['invoiceUrl'] ?? null)];
+        });
+    }
+
     public function ofertasParaContratacao(int $clienteId, array $planos, ?array $cobrancaPendente = null): array
     {
         $ofertas = [];
@@ -95,6 +268,7 @@ class FinanceiroWorkflowService
         $elegivel = $this->descontoBoasVindas->clienteElegivel($clienteId, $cobrancaPendenteId);
 
         foreach($planos as $plano){
+            if(PlanoPrePagoConfigService::ehPrePago($plano)){ continue; }
             $planoId = (int) ($plano['PLA_ID'] ?? 0);
             foreach(array_keys(Plano::CICLOS) as $ciclo){
                 $ofertaBoasVindas = $this->descontoBoasVindas->calcular($plano, $ciclo);
@@ -132,6 +306,9 @@ class FinanceiroWorkflowService
         $cobranca = $this->cobrancas->buscar($cobrancaId);
         if(!$cobranca || !in_array(strtolower((string) $cobranca['COB_Status']), ['pendente','vencido'], true)){
             throw new \DomainException('Não foi possível lançar o pagamento.');
+        }
+        if (($cobranca['COB_Origem'] ?? '') === PagamentoPrePago::ORIGEM) {
+            throw new \DomainException('O pagamento pré-pago deve ser confirmado pelo Asaas.');
         }
         $situacaoAnterior = $this->servicoNotificacoesFinanceiras()->situacaoAntesPagamento((int)$cobranca['CLI_ID']);
         $valorPagoCentavos = $this->valorManualEmCentavos($dados['valor_pago'] ?? null);
@@ -210,11 +387,14 @@ class FinanceiroWorkflowService
             $eventId = hash('sha256', implode('|', ['asaas',$paymentId,$evento,$providerStatus,$data]));
         }
         $status = $this->statusCobrancaPorEvento($evento);
-        $situacaoAnterior = $status === 'pago' ? $this->servicoNotificacoesFinanceiras()->situacaoAntesPagamento((int)$cobranca['CLI_ID']) : 'regular';
+        $situacaoAnterior = $status === 'pago' && ($cobranca['COB_Origem'] ?? '') !== PagamentoPrePago::ORIGEM ? $this->servicoNotificacoesFinanceiras()->situacaoAntesPagamento((int)$cobranca['CLI_ID']) : 'regular';
 
         return $this->transacao->executar(function() use ($cobranca, $eventId, $evento, $providerStatus, $payload, $payment, $status, $situacaoAnterior){
             $atualizada = $this->cobrancas->buscarParaAtualizacao($cobranca['COB_ID']);
             if(!$atualizada){ throw new \RuntimeException('Cobrança não encontrada durante o processamento.'); }
+            if (($atualizada['COB_Origem'] ?? '') === PagamentoPrePago::ORIGEM) {
+                return $this->processarWebhookPrePago($atualizada, $payment, $payload, $eventId, $evento, $status);
+            }
             $transicao = $this->resolverTransicaoWebhook(strtolower((string) $atualizada['COB_Status']), $evento, $status);
             $payloadSeguro = $this->payloadProviderSeguro($payload, $transicao);
             $registro = $this->cobrancas->registrarEventoProvider($cobranca['COB_ID'], 'asaas', $eventId, $evento, $providerStatus, $payloadSeguro);
@@ -253,6 +433,70 @@ class FinanceiroWorkflowService
             $this->log('webhook_asaas', ['cobranca_id'=>$cobranca['COB_ID'], 'evento'=>$evento, 'status'=>$status]);
             return ['processado'=>true, 'status'=>$status];
         });
+    }
+
+    private function processarWebhookPrePago(array $cobranca, array $payment, array $payload, string $eventId, string $evento, ?string $status): array
+    {
+        $id = (int) $cobranca['COB_ID'];
+        $clienteId = (int) $cobranca['CLI_ID'];
+        $pagamentos = new PagamentoPrePago();
+        $registro = $pagamentos->buscar($id);
+        if (!$registro || (int) $registro['CLI_ID'] !== $clienteId || (int) $registro['PLA_ID'] !== (int) $cobranca['PLA_ID']) {
+            throw new \DomainException('Composição da cobrança pré-paga ausente ou divergente.');
+        }
+        $composicao = ComposicaoPagamentoPrePago::persistida($registro);
+        ComposicaoPagamentoPrePago::conferirPix($payment, (string) $cobranca['COB_ProviderCustomerId'], 'pre_pago_' . $id, $composicao['total_centavos']);
+        if ($this->valorProviderEmCentavos($cobranca['COB_Valor']) !== $composicao['total_centavos']) {
+            throw new \DomainException('Valor da cobrança local diverge da composição pré-paga.');
+        }
+        $providerStatus = (string) ($payment['status'] ?? '');
+        if ($status === 'pago' && !in_array($providerStatus, ['RECEIVED', 'CONFIRMED'], true)) {
+            throw new \DomainException('O Pix pré-pago não consta como confirmado.');
+        }
+        if ($evento === 'PAYMENT_REFUNDED') {
+            throw new \DomainException('O reembolso pré-pago precisa de conciliação financeira.');
+        }
+
+        $transicao = $this->resolverTransicaoWebhook($cobranca['COB_Status'], $evento, $status);
+        $payloadSeguro = $this->payloadProviderSeguro($payload, $transicao);
+        $eventoGravado = $this->cobrancas->registrarEventoProvider($id, 'asaas', $eventId, $evento, $providerStatus, $payloadSeguro);
+        if ($eventoGravado === false) {
+            throw new \RuntimeException('Não foi possível registrar o evento do Pix.');
+        }
+        if ($eventoGravado === 'duplicado' || !$transicao['aplicar']) {
+            return ['processado' => true, 'ignorado' => true, 'status' => $cobranca['COB_Status']];
+        }
+
+        $dados = ['status' => $status, 'provider_status' => $providerStatus, 'provider_payload' => $payloadSeguro];
+        if ($status === 'pago') {
+            $cliente = $this->clientes->buscarParaAtualizacao($clienteId);
+            $plano = $this->planos->buscar((int) $cobranca['PLA_ID']);
+            if (!$cliente || !$plano || !PlanoPrePagoConfigService::ehPrePago($plano)) {
+                throw new \DomainException('Cliente ou plano pré-pago indisponível.');
+            }
+
+            $ativacao = $composicao['ativacao_centavos'] > 0;
+            $this->validarClientePrePago($cliente, $plano, $ativacao);
+            $pagoEm = date('Y-m-d H:i:s');
+            $dados['data_pagamento'] = $pagoEm;
+            if ($composicao['recarga_centavos'] > 0) {
+                (new CreditosPrePagoService())->creditarPagamentoConfirmado($clienteId, $id, $composicao['recarga_centavos'], $pagoEm);
+            }
+            if ($composicao['vaga_centavos'] > 0) {
+                $pagamentos->concederVaga($id, $clienteId, $pagoEm);
+            }
+            if ($ativacao && !$this->clientes->atualizarEstadoFinanceiro($clienteId, [
+                'plano' => (int) $cobranca['PLA_ID'], 'status_pagamento' => 'pago',
+                'status_cadastro' => 'ativo', 'ativo' => 'S', 'liberar_se_vazio' => true,
+            ])) {
+                throw new \RuntimeException('Não foi possível ativar o pré-pago.');
+            }
+        }
+
+        if (!$this->cobrancas->atualizarIntegracaoProvider($id, $dados)) {
+            throw new \RuntimeException('Não foi possível atualizar a cobrança pré-paga.');
+        }
+        return ['processado' => true, 'status' => $status];
     }
 
     public function gerarCobrancasRecorrentes(): array
@@ -301,8 +545,17 @@ class FinanceiroWorkflowService
         $clientes = [];
         foreach($this->cobrancas->listarPendentesVencidas() as $cobranca){
             $this->transacao->executar(function() use ($cobranca, &$resultado, &$clientes){
+                if (($cobranca['COB_Origem'] ?? '') === PagamentoPrePago::ORIGEM) {
+                    $atual = $this->cobrancas->buscarParaAtualizacao($cobranca['COB_ID']);
+                    if (($atual['COB_Status'] ?? '') !== 'pendente') {
+                        return;
+                    }
+                }
                 $this->cobrancas->atualizarIntegracaoProvider($cobranca['COB_ID'], ['status'=>'vencido']);
                 $resultado['cobrancas_vencidas']++;
+                if (($cobranca['COB_Origem'] ?? '') === PagamentoPrePago::ORIGEM) {
+                    return;
+                }
                 $clienteId = (int) $cobranca['CLI_ID'];
                 if(($cobranca['COB_Origem'] ?? '') === 'partner_api'){
                     $this->parceiroFinanceiro->marcarStatusCobrancaPartner($cobranca, 'vencido');
@@ -352,6 +605,9 @@ class FinanceiroWorkflowService
         if(!Plano::cicloValido($ciclo)){ throw new \DomainException('Ciclo de cobrança inválido.'); }
         $plano = $this->planos->buscar($planoId);
         if(!$plano){ throw new \DomainException('Plano inválido.'); }
+        if(PlanoPrePagoConfigService::ehPrePago($plano)){
+            throw new \DomainException('A alteração para o pré-pago ainda não está disponível.');
+        }
         $limite = $this->metas->validarLimiteNumerosPlano($clienteId, $plano['PLA_LimiteNumeros']);
         if(empty($limite['permitido'])){ throw new \DomainException($limite['mensagem']); }
         $valor = Plano::valorPorCiclo($plano, $ciclo);
@@ -463,6 +719,9 @@ class FinanceiroWorkflowService
         }
         if(!in_array((string) ($cobranca['COB_Status'] ?? ''), ['pendente','vencido'], true)){
             throw new \DomainException('Cobrança não está aberta.');
+        }
+        if (($cobranca['COB_Origem'] ?? '') === PagamentoPrePago::ORIGEM) {
+            return $this->integrarPixPrePago($clienteId, $cobrancaId, new PagamentoPrePago());
         }
         $assinatura = $this->assinaturas->buscarParaRegularizacaoFinanceira($clienteId);
         if(!$assinatura || (int) ($cobranca['ASS_ID'] ?? 0) !== (int) $assinatura['ASS_ID']){

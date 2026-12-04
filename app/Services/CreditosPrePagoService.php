@@ -33,7 +33,7 @@ class CreditosPrePagoService
     /**
      * Primitiva interna. O chamador financeiro deve validar titularidade,
      * modalidade, finalidade, valor e confirmacao do pagamento antes de chamar.
-     * A transacao e exclusiva deste metodo; nao chamar dentro de outra transacao.
+     * Participa da transacao do chamador quando aberta na mesma conexao.
      */
     public function creditarPagamentoConfirmado(int $clienteId, int $cobrancaId, int $centavos, string $pagoEm): array
     {
@@ -44,11 +44,10 @@ class CreditosPrePagoService
         if (!$data || $data->format('Y-m-d H:i:s') !== $pagoEm) {
             throw new DomainException('Data de pagamento invalida.');
         }
-        if ($this->db->inTransaction()) {
-            throw new LogicException('Transacao externa nao suportada nesta primitiva.');
+        $transacaoPropria = !$this->db->inTransaction();
+        if ($transacaoPropria) {
+            $this->db->beginTransaction();
         }
-
-        $this->db->beginTransaction();
         try {
             $this->executar('INSERT INTO creditos_clientes (CLI_ID) VALUES (?) ON DUPLICATE KEY UPDATE CLI_ID = CLI_ID', [$clienteId]);
             $carteira = $this->executar('SELECT * FROM creditos_clientes WHERE CLI_ID = ? FOR UPDATE', [$clienteId])->fetch(PDO::FETCH_ASSOC);
@@ -57,12 +56,14 @@ class CreditosPrePagoService
                 if ((int) $existente['CLI_ID'] !== $clienteId || (int) $existente['REC_ValorCentavos'] !== $centavos) {
                     throw new DomainException('Pagamento ja vinculado com dados divergentes.');
                 }
-                $this->db->commit();
+                if ($transacaoPropria) {
+                    $this->db->commit();
+                }
                 return ['creditado' => false, 'recarga_id' => (int) $existente['REC_ID']];
             }
             $antes = (int) $carteira['CRC_DisponivelCentavos'];
             $reservado = (int) $carteira['CRC_ReservadoCentavos'];
-            if ($antes > PHP_INT_MAX - $centavos) {
+            if ($reservado > PHP_INT_MAX - $antes || $centavos > PHP_INT_MAX - $antes - $reservado) {
                 throw new DomainException('Limite monetario excedido.');
             }
             $depois = $antes + $centavos;
@@ -72,10 +73,12 @@ class CreditosPrePagoService
             $this->executar("INSERT INTO creditos_movimentacoes (CLI_ID, CRM_ChaveIdempotencia, CRM_Tipo, CRM_ValorCentavos, CRM_DisponivelAntes, CRM_DisponivelDepois, CRM_ReservadoAntes, CRM_ReservadoDepois, CRM_Referencia) VALUES (?, ?, 'credito', ?, ?, ?, ?, ?, ?)", [$clienteId, 'recarga:' . $cobrancaId, $centavos, $antes, $depois, $reservado, $reservado, 'cobranca:' . $cobrancaId]);
             $movimentoId = (int) $this->db->lastInsertId();
             $this->executar('INSERT INTO creditos_movimentacoes_lotes (CRM_ID, REC_ID, CML_ValorCentavos) VALUES (?, ?, ?)', [$movimentoId, $recargaId, $centavos]);
-            $this->db->commit();
+            if ($transacaoPropria) {
+                $this->db->commit();
+            }
             return ['creditado' => true, 'recarga_id' => $recargaId];
         } catch (\Throwable $e) {
-            if ($this->db->inTransaction()) {
+            if ($transacaoPropria && $this->db->inTransaction()) {
                 $this->db->rollBack();
             }
             throw $e;
