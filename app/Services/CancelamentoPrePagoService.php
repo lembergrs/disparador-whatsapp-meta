@@ -40,9 +40,7 @@ final class CancelamentoPrePagoService
                 ON DUPLICATE KEY UPDATE CLI_ID = CLI_ID');
             $stmt->execute([$clienteId, $motivo]);
             $this->clientes->atualizarEstadoFinanceiro($clienteId, ['status_cadastro' => 'suspenso']);
-            $stmt = $this->db->prepare("UPDATE campanhas SET CAM_Status = 'cancelada'
-                WHERE CLI_ID = ? AND CAM_Status IN ('rascunho','agendada','processando')");
-            $stmt->execute([$clienteId]);
+            (new \Models\Campanha())->cancelarAbertasPorCliente($clienteId);
 
             return $this->buscar($clienteId);
         });
@@ -68,10 +66,7 @@ final class CancelamentoPrePagoService
                 return $cancelamento;
             }
 
-            $stmt = $this->db->prepare("SELECT 1 FROM cobrancas
-                WHERE CLI_ID = ? AND COB_Origem = 'pre_pago' AND COB_Status IN ('pendente', 'vencido') LIMIT 1");
-            $stmt->execute([$clienteId]);
-            if ($stmt->fetchColumn()) {
+            if ((new \Models\Cobranca())->possuiPixPrePagoAberto($clienteId)) {
                 throw new DomainException('Ainda existem cobranças Pix pré-pagas a conciliar.');
             }
 

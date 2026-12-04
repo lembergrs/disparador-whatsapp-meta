@@ -173,6 +173,14 @@ class AsaasService
 
     private function composicaoMonetariaCobranca(array $cobranca): array
     {
+        if ((int) ($cobranca['COB_CreditoPrePagoCentavos'] ?? 0) > 0) {
+            $valor = (float) $cobranca['COB_Valor'];
+            if ($valor <= 0) {
+                throw new \DomainException('Uma mensalidade quitada com créditos não gera cobrança externa.');
+            }
+            return ['valor_nominal' => $valor, 'desconto_fixo' => 0.0];
+        }
+
         if(!array_key_exists('COB_ValorBaseCentavos', $cobranca) || $cobranca['COB_ValorBaseCentavos'] === null){
             return ['valor_nominal'=>(float) $cobranca['COB_Valor'], 'desconto_fixo'=>0.0];
         }

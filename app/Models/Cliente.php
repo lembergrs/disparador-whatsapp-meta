@@ -631,7 +631,8 @@ class Cliente
             'CLI_StatusCadastro' => 'status_cadastro',
             'CLI_Ativo' => 'ativo',
             'CLI_Plano_DR' => 'plano',
-            'CLI_DataLiberacao' => 'data_liberacao'
+            'CLI_DataLiberacao' => 'data_liberacao',
+            'CLI_AbaterSaldoPrePago' => 'abater_saldo_pre_pago'
         ];
         $sets = [];
         $params = [':id' => $id];

@@ -233,6 +233,13 @@ class Campanha
         return $sql->fetchAll(PDO::FETCH_ASSOC);
     }
     
+    public function cancelarAbertasPorCliente(int $clienteId): void
+    {
+        $stmt = $this->db->prepare("UPDATE campanhas SET CAM_Status = 'cancelada'
+            WHERE CLI_ID = ? AND CAM_Status IN ('rascunho','agendada','processando')");
+        $stmt->execute([$clienteId]);
+    }
+
     public function cancelar($id, $clienteId)
     {
         $sql = $this->db->prepare("

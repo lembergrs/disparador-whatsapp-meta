@@ -60,7 +60,7 @@ class FinanceiroController extends Controller
         );
 
         $planoAtual = $planoModel->buscar((int) ($usuario['CLI_Plano_DR'] ?? 0)) ?: [];
-        $saldoPrePago = PlanoPrePagoConfigService::ehPrePago($planoAtual)
+        $saldoPrePago = $this->podeConsultarCarteira((int) $usuario['CLI_ID'], $planoAtual)
             ? (new CreditosPrePagoService())->saldo((int) $usuario['CLI_ID'])
             : null;
 
@@ -89,7 +89,7 @@ class FinanceiroController extends Controller
         $usuario = Auth::usuario();
         $clienteId = (int) ($usuario['CLI_ID'] ?? 0);
         $planoAtual = (new Plano())->buscar((int) ($usuario['CLI_Plano_DR'] ?? 0)) ?: [];
-        if ($clienteId <= 0 || !PlanoPrePagoConfigService::ehPrePago($planoAtual)) {
+        if ($clienteId <= 0 || !$this->podeConsultarCarteira($clienteId, $planoAtual)) {
             http_response_code(404);
             return;
         }
@@ -101,6 +101,19 @@ class FinanceiroController extends Controller
             'saldo' => $carteira->saldo($clienteId),
             'extrato' => $carteira->extrato($clienteId, $antesDe ?: null),
         ]);
+    }
+
+    private function podeConsultarCarteira(int $clienteId, array $plano): bool
+    {
+        if ($clienteId <= 0) {
+            return false;
+        }
+        if (PlanoPrePagoConfigService::ehPrePago($plano)) {
+            return true;
+        }
+        $cliente = (new \Models\Cliente())->buscar($clienteId);
+
+        return ($cliente['CLI_AbaterSaldoPrePago'] ?? 'N') === 'S';
     }
 
     public function faturasAjax()

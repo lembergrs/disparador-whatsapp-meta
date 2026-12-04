@@ -36,6 +36,15 @@ class Cobranca
         return $sql->fetch(PDO::FETCH_ASSOC);
     }
 
+    public function possuiPixPrePagoAberto(int $clienteId): bool
+    {
+        $stmt = $this->db->prepare("SELECT 1 FROM cobrancas WHERE CLI_ID = ?
+            AND COB_Origem = 'pre_pago' AND COB_Status IN ('pendente', 'vencido') LIMIT 1");
+        $stmt->execute([$clienteId]);
+
+        return (bool) $stmt->fetchColumn();
+    }
+
     public function buscarObrigacaoAbertaPorAssinatura($clienteId, $assinaturaId)
     {
         $vencimento = $this->colunaExiste('cobrancas', 'COB_DataVencimentoEfetivo')
@@ -78,7 +87,8 @@ class Cobranca
             'COB_DescontoInicialCentavos'=>'desconto_inicial_centavos',
             'COB_DescontoIndicacaoCentavos'=>'desconto_indicacao_centavos',
             'COB_AdicionaisCentavos'=>'adicionais_centavos',
-            'COB_Ciclo'=>'ciclo'
+            'COB_Ciclo'=>'ciclo',
+            'COB_CreditoPrePagoCentavos'=>'credito_pre_pago_centavos'
         ];
         $sets = [];
         $params = [':id'=>(int) $id];

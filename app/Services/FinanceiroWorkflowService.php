@@ -623,6 +623,72 @@ class FinanceiroWorkflowService
         return ['sucesso'=>true];
     }
 
+    public function migrarClientePrePago(int $clienteId, int $planoId): array
+    {
+        $plano = $this->planos->buscarPublico($planoId);
+        $nome = mb_strtolower(trim((string) ($plano['PLA_Nome'] ?? '')), 'UTF-8');
+        if (!$plano || !in_array($nome, ['básico', 'basico', 'profissional'], true)) {
+            throw new \DomainException('A migração pré-paga está disponível para Básico e Profissional.');
+        }
+        $ciclo = 'mensal';
+        $valor = Plano::valorPorCiclo($plano, $ciclo);
+        if ($valor <= 0) {
+            throw new \DomainException('O plano de destino precisa ter uma mensalidade válida.');
+        }
+
+        $id = $this->transacao->executar(function () use ($clienteId, $plano, $planoId, $ciclo, $valor) {
+            $cliente = $this->clientes->buscarParaAtualizacao($clienteId);
+            $atual = $this->planos->buscar((int) ($cliente['CLI_Plano_DR'] ?? 0));
+            if (!$cliente || !$atual || !PlanoPrePagoConfigService::ehPrePago($atual)
+                || ($cliente['CLI_StatusCadastro'] ?? '') !== 'ativo'
+                || ($cliente['CLI_StatusPagamento'] ?? '') !== 'pago'
+                || $this->assinaturas->buscarAtualPorCliente($clienteId)) {
+                throw new \DomainException('O cliente não possui um contrato pré-pago ativo para migrar.');
+            }
+            $limite = $this->metas->validarLimiteNumerosPlano($clienteId, $plano['PLA_LimiteNumeros']);
+            if (empty($limite['permitido'])) {
+                throw new \DomainException($limite['mensagem']);
+            }
+
+            if ($this->cobrancas->possuiPixPrePagoAberto($clienteId)) {
+                throw new \DomainException('Concilie as cobranças Pix pré-pagas antes de migrar.');
+            }
+            if ((new \Models\DisparoManual())->possuiFilaAberta($clienteId)) {
+                throw new \DomainException('Aguarde a fila de disparos manuais antes de migrar.');
+            }
+            (new \Models\Campanha())->cancelarAbertasPorCliente($clienteId);
+
+            // O bloqueio do cliente impede uma tentativa nova enquanto os saldos e a modalidade são alterados.
+            $this->clientes->atualizarEstadoFinanceiro($clienteId, ['status_cadastro' => 'suspenso']);
+            (new EnvioPrePagoService())->encerrarOperacoesDoCliente($clienteId);
+            if ((new CreditosPrePagoService())->saldo($clienteId)['reservado'] !== 0) {
+                throw new \DomainException('Concilie as reservas da carteira antes de migrar.');
+            }
+
+            $proxima = date('Y-m-d', strtotime('+1 month'));
+            $this->assinaturas->criarOuAtualizarPorCliente($clienteId, $plano, 'pendente', [
+                'ciclo' => $ciclo, 'valor' => $valor, 'proxima_cobranca' => $proxima,
+            ]);
+            $assinatura = $this->assinaturas->buscarParaPagamento($clienteId, $planoId);
+            if (empty($assinatura['ASS_ID'])) {
+                throw new \RuntimeException('Não foi possível vincular a nova assinatura.');
+            }
+
+            $this->clientes->atualizarEstadoFinanceiro($clienteId, [
+                'plano' => $planoId, 'status_pagamento' => 'pendente', 'abater_saldo_pre_pago' => 'S',
+            ]);
+            $vencimento = date('Y-m-d', strtotime('+3 days'));
+
+            return (int) $this->cobrancas->criar([
+                'cliente' => $clienteId, 'plano' => $planoId, 'assinatura' => $assinatura['ASS_ID'],
+                'valor' => $valor, 'vencimento' => $vencimento, 'vencimento_efetivo' => $vencimento,
+                'tipo' => 'mensalidade', 'provider' => 'asaas', 'provider_status' => 'local_pendente',
+            ]);
+        });
+
+        return $this->integrarCobrancaAsaas($clienteId, $id, $plano, $ciclo) + ['cobranca_id' => $id];
+    }
+
     public function alterarPlanoCliente(int $clienteId, int $planoId, string $ciclo): array
     {
         $this->validarFluxoContratualRecorrente($clienteId);
@@ -780,6 +846,10 @@ class FinanceiroWorkflowService
             $cliente = $this->clientes->buscar($clienteId);
             $cobranca = $this->cobrancas->buscar($cobrancaId);
             if(!$cliente || !$cobranca){ throw new \RuntimeException('Cliente ou cobrança não encontrada.'); }
+            if (($cobranca['COB_ProviderStatus'] ?? '') === 'quitado_credito_pre_pago'
+                && $cobranca['COB_Status'] === 'pago') {
+                return ['sucesso' => true, 'status' => 'pago', 'mensagem' => 'Mensalidade quitada com créditos pré-pagos.'];
+            }
             $referencia = $this->referenciaExternaAtual($cobranca);
             if(($cobranca['COB_Status'] ?? '') === 'cancelado'){
                 $reprocessamento = $this->prepararCobrancaCanceladaParaRetry($cobranca, $referencia);
@@ -791,6 +861,17 @@ class FinanceiroWorkflowService
                 return ['sucesso'=>true,'reconciliada'=>true,'mensagem'=>'Cobrança já integrada.'];
             }
             $cobranca = $this->prepararDescontosDaCobranca($clienteId, $cobranca, $plano, $ciclo);
+            if (($cliente['CLI_AbaterSaldoPrePago'] ?? 'N') === 'S'
+                && ($cobranca['COB_Tipo'] ?? '') === 'mensalidade'
+                && empty($cobranca['COB_ProviderPaymentId'])
+                && array_key_exists('COB_CreditoPrePagoCentavos', $cobranca)
+                && $cobranca['COB_CreditoPrePagoCentavos'] === null
+                && ($cobranca['COB_ProviderStatus'] ?? '') === 'local_pendente') {
+                $cobranca = $this->aplicarSaldoNaMensalidade($cobrancaId);
+                if ($cobranca['COB_Status'] === 'pago') {
+                    return ['sucesso' => true, 'status' => 'pago', 'mensagem' => 'Mensalidade quitada com créditos pré-pagos.'];
+                }
+            }
             $vencimentoRecuperacao = $this->recorrencia->vencimentoEfetivoGateway($cobranca['COB_DataVencimento']);
 
             $pagamento = null;
@@ -862,6 +943,43 @@ class FinanceiroWorkflowService
             $pixDados = !empty($pix['sucesso']) && is_array($pix['response']) ? $pix['response'] : [];
             $this->cobrancas->atualizarIntegracaoProvider($cobrancaId, ['provider'=>'asaas','provider_customer_id'=>$customerId,'provider_payment_id'=>$pagamento['id'],'provider_status'=>$pagamento['status'] ?? null,'provider_payload'=>$this->payloadProviderSeguro($pagamento),'link_pagamento'=>$pagamento['invoiceUrl'] ?? ($pagamento['bankSlipUrl'] ?? null),'pix_copia_cola'=>$pixDados['payload'] ?? null,'qr_code'=>$pixDados['encodedImage'] ?? null,'linha_digitavel'=>$pagamento['identificationField'] ?? null,'status'=>'pendente']);
             return ['sucesso'=>true,'reconciliada'=>$reconciliada,'mensagem'=>'Plano selecionado. A cobrança foi criada e o link de pagamento está disponível.'];
+        });
+    }
+
+    private function aplicarSaldoNaMensalidade(int $cobrancaId): array
+    {
+        return $this->transacao->executar(function () use ($cobrancaId) {
+            $cobranca = $this->cobrancas->buscarParaAtualizacao($cobrancaId);
+            if ($cobranca['COB_Status'] === 'pago' || $cobranca['COB_CreditoPrePagoCentavos'] !== null) {
+                return $cobranca;
+            }
+
+            $clienteId = (int) $cobranca['CLI_ID'];
+            $abatimento = (new CreditosPrePagoService())->abaterMensalidade(
+                $clienteId, $cobrancaId, $this->valorEmCentavos($cobranca['COB_Valor'])
+            );
+            if (!$this->cobrancas->registrarComposicaoDesconto($cobrancaId, [
+                'credito_pre_pago_centavos' => $abatimento['credito_centavos'],
+                'valor' => $this->centavosEmValor($abatimento['a_pagar_centavos']),
+            ])) {
+                throw new \RuntimeException('Não foi possível persistir o abatimento da cobrança.');
+            }
+
+            if ($abatimento['credito_centavos'] > 0 && $abatimento['a_pagar_centavos'] === 0) {
+                if (!$this->cobrancas->atualizarIntegracaoProvider($cobrancaId, [
+                    'status' => 'pago', 'data_pagamento' => date('Y-m-d H:i:s'),
+                    'provider_status' => 'quitado_credito_pre_pago',
+                ])) {
+                    throw new \RuntimeException('Não foi possível quitar a cobrança por saldo pré-pago.');
+                }
+                if ((int) ($cobranca['COB_DescontoIndicacaoCentavos'] ?? 0) > 0) {
+                    $this->servicoDescontosIndicacao()->confirmarUtilizacao('cobranca', (string) $cobrancaId);
+                }
+                $this->ativarAssinaturaDaCobranca($cobranca);
+                $this->clientes->atualizarEstadoFinanceiro($clienteId, ['status_pagamento'=>'pago','status_cadastro'=>'ativo','ativo'=>'S']);
+            }
+
+            return $this->cobrancas->buscar($cobrancaId);
         });
     }
 
@@ -949,8 +1067,12 @@ class FinanceiroWorkflowService
             + max(0, (int) ($cobranca['COB_AdicionaisCentavos'] ?? 0));
         $descontoInicial = max(0, (int) ($cobranca['COB_DescontoInicialCentavos'] ?? 0));
         $descontoIndicacao = max(0, (int) ($cobranca['COB_DescontoIndicacaoCentavos'] ?? 0));
-        $valorComIndicacao = max(0, $valorNominal - $descontoInicial - $descontoIndicacao);
-        $valorSemIndicacao = max(0, $valorNominal - $descontoInicial);
+        $creditoPrePago = max(0, (int) ($cobranca['COB_CreditoPrePagoCentavos'] ?? 0));
+        $valorComIndicacao = max(0, $valorNominal - $descontoInicial - $descontoIndicacao - $creditoPrePago);
+        $valorSemIndicacao = max(0, $valorNominal - $descontoInicial - $creditoPrePago);
+        if ($creditoPrePago > 0) {
+            return $valorPago === $valorComIndicacao ? 'utilizar' : 'indeterminado';
+        }
         $valorOriginal = array_key_exists('originalValue', $payment) && $payment['originalValue'] !== null
             ? $this->valorProviderEmCentavos($payment['originalValue'])
             : null;
@@ -1030,8 +1152,9 @@ class FinanceiroWorkflowService
             : $this->valorEmCentavos($cobranca['COB_Valor']);
         $inicial = max(0, (int) ($cobranca['COB_DescontoInicialCentavos'] ?? 0));
         $indicacao = max(0, (int) ($cobranca['COB_DescontoIndicacaoCentavos'] ?? 0));
+        $creditoPrePago = max(0, (int) ($cobranca['COB_CreditoPrePagoCentavos'] ?? 0));
         return ['nominal_centavos'=>$nominal, 'desconto_inicial_centavos'=>$inicial, 'desconto_indicacao_centavos'=>$indicacao,
-            'com_indicacao_centavos'=>max(0, $nominal - $inicial - $indicacao), 'sem_indicacao_centavos'=>max(0, $nominal - $inicial)];
+            'com_indicacao_centavos'=>max(0, $nominal - $inicial - $indicacao - $creditoPrePago), 'sem_indicacao_centavos'=>max(0, $nominal - $inicial - $creditoPrePago)];
     }
 
     private function valorProviderEmCentavos($valor): ?int

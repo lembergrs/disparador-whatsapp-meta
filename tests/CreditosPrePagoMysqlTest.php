@@ -81,7 +81,7 @@ $db->exec("CREATE TABLE clientes (
 $db->exec("INSERT INTO clientes (CLI_ID, CLI_StatusPagamento, CLI_StatusCadastro, CLI_Ativo, CLI_ProviderCustomerId)
     VALUES (3, 'pendente', 'ativo', 'S', 'cus_teste')");
 $db->exec("CREATE TABLE cobrancas (
-    COB_ID INT AUTO_INCREMENT PRIMARY KEY, CLI_ID INT, PLA_ID INT, COB_Valor DECIMAL(12,2),
+    COB_ID INT AUTO_INCREMENT PRIMARY KEY, CLI_ID INT, PLA_ID INT, ASS_ID INT NULL, COB_Valor DECIMAL(12,2),
     COB_Status VARCHAR(20), COB_Tipo VARCHAR(30), COB_Forma VARCHAR(20), COB_DataVencimento DATE, COB_DataVencimentoEfetivo DATE,
     COB_DataPagamento DATETIME, COB_Origem VARCHAR(30), COB_Provider VARCHAR(15),
     COB_ProviderCustomerId VARCHAR(100), COB_ProviderPaymentId VARCHAR(100), COB_ProviderStatus VARCHAR(100),
@@ -377,3 +377,59 @@ $financeiro->executar(function () use ($s) {
 conferir(['disponivel'=>0,'reservado'=>0], $s->saldo(2));
 conferir(2, (int) $db->query("SELECT COUNT(*) FROM creditos_movimentacoes WHERE CLI_ID=2 AND CRM_Tipo='mensalidade'")->fetchColumn());
 echo "OK: abatimento pós-desconto, esgotamento, idempotência e rollback.\n";
+
+foreach (explode(';', file_get_contents(__DIR__ . '/../database/migrations/20261204_add_pre_pago_migracao_cobranca.sql')) as $sql) {
+    if (trim($sql) !== '') {
+        $db->exec($sql);
+    }
+}
+$db->exec('ALTER TABLE planos ADD PLA_Valor DECIMAL(10,2) NOT NULL DEFAULT 0');
+$db->exec("INSERT INTO planos (PLA_ID, PLA_Nome, PLA_Ativo, PLA_Publico, PLA_LimiteNumeros, PLA_Valor)
+    VALUES (11, 'Básico', 'S', 'S', 1, 30)");
+$db->exec("INSERT INTO clientes (CLI_ID, CLI_Plano_DR, CLI_StatusPagamento, CLI_StatusCadastro, CLI_Ativo, CLI_ProviderCustomerId)
+    VALUES (4, 10, 'pago', 'ativo', 'S', 'cus_migracao')");
+$db->exec('ALTER TABLE cobrancas ADD COB_ValorBaseCentavos INT NULL,
+    ADD COB_DescontoInicialCentavos INT NULL, ADD COB_DescontoIndicacaoCentavos INT NULL, ADD COB_AdicionaisCentavos INT NULL');
+$db->exec('CREATE TABLE disparo_manual_itens (DMI_ID INT PRIMARY KEY, CLI_ID INT, DMI_Status VARCHAR(20)) ENGINE=InnoDB');
+$s->creditarPagamentoConfirmado(4, 1001, 3800, '2026-12-04 11:00:00');
+$assinaturaMigrada = new class {
+    private array $assinatura = [];
+    public function buscarAtualPorCliente($clienteId) { return $this->assinatura ?: null; }
+    public function criarOuAtualizarPorCliente($clienteId, $plano, $status, $dados) {
+        $this->assinatura = ['ASS_ID'=>6, 'CLI_ID'=>$clienteId, 'PLA_ID'=>$plano['PLA_ID'], 'ASS_Status'=>$status, 'ASS_Ciclo'=>$dados['ciclo'], 'ASS_Valor'=>$dados['valor'],
+            'ASS_DataProximaCobranca'=>$dados['proxima_cobranca']];
+    }
+    public function buscarParaPagamento($clienteId, $planoId) { return $this->assinatura; }
+    public function buscarPorId($id) { return $this->assinatura; }
+    public function ativar($id) { $this->assinatura['ASS_Status'] = 'ativa'; return true; }
+    public function listarParaRecorrencia($dias) { return [$this->assinatura]; }
+    public function avancarProximaCobrancaSeCiclo($id, $atual, $proxima) { $this->assinatura['ASS_DataProximaCobranca'] = $proxima; }
+
+};
+$workflowMigracao = new Services\FinanceiroWorkflowService(
+    assinaturas: $assinaturaMigrada,
+    asaas: $gateway,
+    metas: $metas,
+    descontoBoasVindas: new class {
+        public function clienteElegivel($clienteId, $id) { return true; }
+        public function calcular($plano, $ciclo, $valorBase) { return ['desconto_centavos'=>1000]; }
+    },
+);
+$migracao = $workflowMigracao->migrarClientePrePago(4, 11);
+conferir('pago', $migracao['status']);
+conferir(5, count($gateway->payloads));
+conferir(['disponivel'=>1800,'reservado'=>0], $s->saldo(4));
+$cobrancaMigrada = (new Models\Cobranca())->buscar($migracao['cobranca_id']);
+conferir('quitado_credito_pre_pago', $cobrancaMigrada['COB_ProviderStatus']);
+conferir(2000, (int) $cobrancaMigrada['COB_CreditoPrePagoCentavos']);
+conferir('0.00', $cobrancaMigrada['COB_Valor']);
+conferir('ativa', $assinaturaMigrada->buscarPorId(6)['ASS_Status']);
+echo "OK: migração para Básico com desconto, abatimento e quitação sem cobrança externa.\n";
+
+$recorrenciaMigrada = $workflowMigracao->gerarCobrancasRecorrentes();
+conferir(1, $recorrenciaMigrada['cobrancas_geradas']);
+conferir(0, $recorrenciaMigrada['erros']);
+conferir(2.0, $gateway->payloads['pay_6']['value']);
+conferir(false, isset($gateway->payloads['pay_6']['discount']));
+conferir(['disponivel'=>0,'reservado'=>0], $s->saldo(4));
+echo "OK: mensalidade seguinte usa o saldo restante e cobra apenas a diferença.\n";
