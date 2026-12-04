@@ -132,16 +132,20 @@ $situacaoObrigacao = (string) ($situacaoFinanceira['situacao'] ?? 'regular');
         <div class="card-header"><h3 class="card-title">Pix de ativação do pré-pago</h3></div>
         <div class="card-body">
             <p><?= htmlspecialchars($ativacaoPrePago['PPP_Discriminacao'], ENT_QUOTES, 'UTF-8'); ?></p>
-            <?php if (linkPagamentoValidoFinanceiro($ativacaoPrePago['COB_LinkPagamento'] ?? '')) { ?>
-                <a class="btn btn-primary" target="_blank" rel="noopener noreferrer"
-                    href="<?= htmlspecialchars($ativacaoPrePago['COB_LinkPagamento'], ENT_QUOTES, 'UTF-8'); ?>">Abrir Pix</a>
-            <?php } else { ?>
+            <?php $temLinkPix = linkPagamentoValidoFinanceiro($ativacaoPrePago['COB_LinkPagamento'] ?? ''); ?>
+            <div class="d-flex flex-wrap align-items-center">
+                <?php if ($temLinkPix) { ?>
+                    <a class="btn btn-primary mr-2" target="_blank" rel="noopener noreferrer"
+                        href="<?= htmlspecialchars($ativacaoPrePago['COB_LinkPagamento'], ENT_QUOTES, 'UTF-8'); ?>">Abrir Pix</a>
+                <?php } ?>
                 <form method="post" action="<?= BASE_URL; ?>/index.php?url=financeiro/recuperarCobranca">
                     <?= \Core\Csrf::input(); ?>
                     <input type="hidden" name="cobranca_id" value="<?= (int) $ativacaoPrePago['COB_ID']; ?>">
-                    <button type="submit" class="btn btn-outline-primary">Recuperar Pix</button>
+                    <button type="submit" class="btn btn-outline-primary">
+                        <?= $temLinkPix ? 'Verificar pagamento' : 'Recuperar Pix'; ?>
+                    </button>
                 </form>
-            <?php } ?>
+            </div>
         </div>
     </div>
 <?php } ?>

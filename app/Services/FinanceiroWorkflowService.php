@@ -270,7 +270,7 @@ class FinanceiroWorkflowService
             $status = (string) ($payment['status'] ?? '');
             if (in_array($status, ['RECEIVED', 'CONFIRMED'], true)) {
                 return $this->processarPagamentoWebhook(['event' => 'PAYMENT_' . $status, 'payment' => $payment])
-                    + ['sucesso' => true];
+                    + ['sucesso' => true, 'mensagem' => 'Pagamento confirmado pelo Asaas.'];
             }
 
             $pix = $this->asaas->buscarPixQrCode($paymentId);

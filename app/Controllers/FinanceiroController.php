@@ -568,6 +568,9 @@ class FinanceiroController extends Controller
                 (int) ($usuario['CLI_ID'] ?? 0),
                 (int) ($_POST['cobranca_id'] ?? 0)
             );
+            if (($resultado['status'] ?? '') === 'pago') {
+                Auth::atualizarStatusCliente();
+            }
             Session::flash($resultado['sucesso'] ? 'success' : 'warning',
                 $resultado['mensagem'] ?? 'Consulte o status do Pix no Financeiro.');
         }catch(\DomainException $e){

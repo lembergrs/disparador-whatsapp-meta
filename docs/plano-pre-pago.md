@@ -50,3 +50,11 @@ Definir valores comerciais definitivos antes da publicação. Validar origem de 
 - O Financeiro Administrativo também registra as devoluções de vagas pagas externamente. A homologação ponta a ponta permanece pendente.
 
 O teste de integração usa MariaDB/MySQL descartável, vazio e com prefixo `test_pre_pago_`. Execute `php tests/CreditosPrePagoMysqlTest.php` com `PRE_PAGO_TEST_DSN`, `PRE_PAGO_TEST_USER` e `PRE_PAGO_TEST_PASSWORD`. O teste usa um gateway Asaas simulado.
+
+### Homologação da contratação em localhost
+
+Use a branch em uma instalação com banco de testes, um plano pré-pago configurado com valores fictícios e um cliente de teste cuja avaliação já tenha encerrado. No ambiente local, configure `ASAAS_ENV=sandbox`, `ASAAS_API_BASE_URL_SANDBOX=https://api-sandbox.asaas.com/v3`, uma chave Sandbox em `ASAAS_API_KEY` e `PRE_PAGO_CONTRATACAO_HABILITADA=true`.
+
+Gere o Pix no Financeiro, confirme o pagamento simulado no painel Asaas Sandbox e clique em **Verificar pagamento** no Financeiro. Essa ação consulta a cobrança diretamente no Asaas, verifica seus dados e processa a ativação e a recarga inicial, quando houver. Repita com outro cliente sem incluir recarga.
+
+A consulta funciona em localhost. A entrega automática do webhook pelo Asaas requer uma URL HTTPS acessível ao provedor e pode ser homologada separadamente.
