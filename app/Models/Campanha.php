@@ -303,6 +303,16 @@ class Campanha
         return $sql->fetch(PDO::FETCH_ASSOC);
     }
 
+    public function reagendarPrePago(int $id, int $clienteId, string $dataAgendamento): bool
+    {
+        $sql = $this->db->prepare("UPDATE campanhas SET CAM_DataAgendamento = ?
+            WHERE CAM_ID = ? AND CLI_ID = ? AND CAM_Status = 'agendada'
+            AND CAM_DataAgendamento <> ?");
+        $sql->execute([$dataAgendamento, $id, $clienteId, $dataAgendamento]);
+
+        return $sql->rowCount() === 1;
+    }
+
     public function reagendar($id, $clienteId, $dataAgendamento)
     {
         $sql = $this->db->prepare("

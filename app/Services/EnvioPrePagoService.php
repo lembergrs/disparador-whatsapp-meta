@@ -72,13 +72,14 @@ final class EnvioPrePagoService
      * Chamar após validações locais, imediatamente antes da requisição à Meta.
      * Somente o processo que recebe nova=true pode iniciar a chamada externa.
      */
-    public function iniciarTentativa(int $clienteId, string $referencia, string $tentativa): array
+    public function iniciarTentativa(int $clienteId, string $referencia, string $tentativa, ?callable $validarOrigem = null): array
     {
         $this->validarReferencia($referencia);
         $this->validarReferencia($tentativa);
 
-        return $this->executarNaTransacao(function () use ($clienteId, $referencia, $tentativa) {
+        return $this->executarNaTransacao(function () use ($clienteId, $referencia, $tentativa, $validarOrigem) {
             $this->bloquearClienteAtivo($clienteId);
+            if ($validarOrigem !== null) { $validarOrigem(); }
             $operacao = $this->buscarOperacao($clienteId, $referencia);
             if (!$operacao) {
                 throw new DomainException('Reserva de envio pré-paga inexistente.');
@@ -157,6 +158,22 @@ final class EnvioPrePagoService
             }
             $this->executar("UPDATE pre_pago_operacoes SET PPO_Status = 'encerrada' WHERE PPO_ID = ?", [$operacao['PPO_ID']]);
         });
+    }
+
+    public function encerrarCampanhasTerminadas(): void
+    {
+        if (!$this->db->query("SHOW TABLES LIKE 'pre_pago_operacoes'")->fetchColumn()) {
+            return;
+        }
+        $operacoes = $this->db->query("SELECT p.CLI_ID, p.PPO_Referencia FROM pre_pago_operacoes p
+            JOIN campanhas c ON p.PPO_Referencia = CONCAT('campanha:', c.CAM_ID) AND p.CLI_ID = c.CLI_ID
+            WHERE p.PPO_Status = 'aberta' AND c.CAM_Status IN ('finalizada', 'cancelada')
+            AND NOT EXISTS (SELECT 1 FROM pre_pago_tentativas t WHERE t.PPO_ID = p.PPO_ID
+                AND t.PPT_Status IN ('em_transito','incerta'))
+            ORDER BY p.PPO_ID LIMIT 100")->fetchAll(PDO::FETCH_ASSOC);
+        foreach ($operacoes as $operacao) {
+            $this->encerrar((int) $operacao['CLI_ID'], $operacao['PPO_Referencia']);
+        }
     }
 
     private function bloquearClienteAtivo(int $clienteId): array

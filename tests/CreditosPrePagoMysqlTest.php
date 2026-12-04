@@ -310,3 +310,29 @@ $central->executar(3, fn () => $responder(0, false), 'disparo-manual:12');
 rejeitar(fn () => $central->executar(3, fn () => throw new LogicException('O envio é incerto.'), 'disparo-manual:12'));
 conferir(['disponivel'=>$saldoManual - 15, 'reservado'=>0], $s->saldo(3));
 echo "OK: retomada de disparo manual sem reenviar ou duplicar o débito.\n";
+
+$db->exec("CREATE TABLE campanhas (CAM_ID INT PRIMARY KEY, CLI_ID INT, CAM_Status VARCHAR(20),
+    CAM_DataAgendamento DATETIME) ENGINE=InnoDB");
+$db->exec("INSERT INTO campanhas VALUES (900, 3, 'processando', NOW())");
+$saldoCampanha = $s->saldo(3)['disponivel'];
+$db->beginTransaction();
+$envios->reservar(3, 'campanha:900', 10);
+$db->rollBack();
+conferir(['disponivel'=>$saldoCampanha, 'reservado'=>0], $s->saldo(3));
+$envios->reservar(3, 'campanha:900', 10);
+conferir(['disponivel'=>$saldoCampanha - 50, 'reservado'=>50], $s->saldo(3));
+$validarCampanha = static function () use ($db): void {
+    if ($db->query('SELECT CAM_Status FROM campanhas WHERE CAM_ID=900 FOR UPDATE')->fetchColumn() !== 'processando') {
+        throw new DomainException('Campanha fora de execução.');
+    }
+};
+$central->executar(3, fn () => $responder(200, '{"messages":[{"id":"wamid.campanha"}]}'),
+    'fila-campanha:901', 'campanha:900', $validarCampanha);
+$central->executar(3, fn () => throw new LogicException('Item já aceito.'), 'fila-campanha:901', 'campanha:900', $validarCampanha);
+$db->exec("UPDATE campanhas SET CAM_Status = 'cancelada' WHERE CAM_ID = 900");
+rejeitar(fn () => $central->executar(3, fn () => throw new LogicException('Campanha cancelada.'),
+    'fila-campanha:902', 'campanha:900', $validarCampanha));
+$envios->encerrarCampanhasTerminadas();
+$envios->encerrarCampanhasTerminadas();
+conferir(['disponivel'=>$saldoCampanha - 5, 'reservado'=>0], $s->saldo(3));
+echo "OK: reserva integral, débito por item, cancelamento e liberação idempotente de campanha.\n";

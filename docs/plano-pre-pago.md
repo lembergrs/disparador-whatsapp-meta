@@ -40,7 +40,7 @@ Definir valores comerciais definitivos antes da publicação. Validar origem de 
 - A emissão manual da NFS-e recebe a discriminação editável, sugere a composição do Pix e persiste a descrição efetiva na reserva de processamento. Uma DPS já reservada conserva o texto utilizado.
 - A Central de Conversas debita uma tentativa por chamada de envio ao WhatsApp, depois das validações locais, incluindo texto, template, mídia e reações. Upload isolado e eventos recebidos não passam pelo débito. Respostas ambíguas permanecem para conciliação.
 - A fila de disparos manuais usa uma referência estável por item. A recuperação reaproveita a confirmação já registrada e bloqueia novo envio automático quando houver recusa registrada ou resultado incerto. Envios debitados na carteira ficam fora do consumo recorrente.
-- A integração com campanhas e a revisão dos caminhos de disparo que não passam pela fila ainda estão pendentes.
+- As campanhas reservam o valor integral na criação e debitam por item da fila. O worker libera o saldo não utilizado em campanhas canceladas ou finalizadas após a resolução das tentativas em trânsito. Os disparos diretos e testes de campanha também passam pelo débito por tentativa.
 - O extrato do cliente pré-pago apresenta os saldos e a paginação por movimento.
 - Também estão pendentes o cancelamento com conciliação de reservas, a devolução de saldo e vagas, a migração com abatimento, a contratação pós-trial, o acesso ao histórico após migração e a homologação ponta a ponta.
 

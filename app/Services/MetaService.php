@@ -19,12 +19,32 @@ class MetaService
 
 
     private bool $origemCentralConversas = false;
-    private ?string $referenciaDisparoManual = null;
+    private ?string $referenciaEnvioPrePago = null;
     private bool $debitoPrePago = false;
+    private ?int $campanhaPrePago = null;
+    private bool $envioDireto = false;
+
+    public function pelaCampanha(int $campanhaId, int $itemId): self
+    {
+        $this->campanhaPrePago = $campanhaId;
+        $this->referenciaEnvioPrePago = 'fila-campanha:' . $itemId;
+        $this->debitoPrePago = false;
+        return $this;
+    }
+
+    public function peloEnvioDireto(string $origem = 'disparo-direto'): self
+    {
+        $this->campanhaPrePago = null;
+        $this->envioDireto = true;
+        $this->referenciaEnvioPrePago = $origem . ':' . bin2hex(random_bytes(16));
+        $this->debitoPrePago = false;
+        return $this;
+    }
 
     public function peloDisparoManual(int $itemId): self
     {
-        $this->referenciaDisparoManual = 'disparo-manual:' . $itemId;
+        $this->campanhaPrePago = null;
+        $this->referenciaEnvioPrePago = 'disparo-manual:' . $itemId;
         $this->debitoPrePago = false;
         return $this;
     }
@@ -37,7 +57,7 @@ class MetaService
 
     private function executarEnvioMensagem($curl, array $payload)
     {
-        if (!$this->origemCentralConversas && $this->referenciaDisparoManual === null) {
+        if (!$this->origemCentralConversas && $this->referenciaEnvioPrePago === null) {
             return curl_exec($curl);
         }
 
@@ -46,7 +66,14 @@ class MetaService
         $retorno = (new EnvioCentralPrePagoService())->executar((int) $this->conta['CLI_ID'], static function () use ($curl) {
             $corpo = curl_exec($curl);
             return ['corpo' => $corpo, 'http_code' => (int) curl_getinfo($curl, CURLINFO_HTTP_CODE)];
-        }, $this->referenciaDisparoManual);
+        }, $this->referenciaEnvioPrePago, $this->campanhaPrePago === null ? null : 'campanha:' . $this->campanhaPrePago,
+            $this->campanhaPrePago === null ? null : function () {
+                $consulta = $this->db->prepare('SELECT CAM_Status FROM campanhas WHERE CAM_ID = ? AND CLI_ID = ? FOR UPDATE');
+                $consulta->execute([$this->campanhaPrePago, $this->conta['CLI_ID']]);
+                if ($consulta->fetchColumn() !== 'processando') {
+                    throw new \DomainException('A campanha já saiu de execução.');
+                }
+            });
         $this->debitoPrePago = !empty($retorno['pre_pago']);
 
         return $retorno['corpo'];
@@ -1411,7 +1438,15 @@ class MetaService
         ]);
 
 
-        $response = $this->executarEnvioMensagem($curl, $payload);
+        try {
+            $response = $this->executarEnvioMensagem($curl, $payload);
+        } catch (\DomainException $e) {
+            curl_close($curl);
+            if (!$this->envioDireto) {
+                throw $e;
+            }
+            return ['http_code' => 422, 'error' => ['message' => $e->getMessage()]];
+        }
 
         $curlError = curl_error($curl);
 

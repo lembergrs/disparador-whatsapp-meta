@@ -193,11 +193,14 @@ class CampanhaController extends Controller
             $fila = new FilaEnvio();
             foreach ($ids as $id) $fila->adicionar($campanhaId, $id);
             $this->campanhaModel->atualizarTotalContatos($campanhaId, count($ids));
+            if (\Services\EnvioCentralPrePagoService::usaPrePago((int) $usuario['CLI_ID'])) {
+                (new \Services\EnvioPrePagoService())->reservar((int) $usuario['CLI_ID'], 'campanha:' . $campanhaId, count($ids));
+            }
             $db->commit();
         } catch (\Throwable $e) {
             if ($db->inTransaction()) $db->rollBack();
             error_log('Campanha criação: ' . get_class($e));
-            Session::flash('error', $e instanceof \InvalidArgumentException ? $e->getMessage() : 'Não foi possível criar a campanha.');
+            Session::flash('error', ($e instanceof \InvalidArgumentException || $e instanceof \DomainException) ? $e->getMessage() : 'Não foi possível criar a campanha.');
             $this->redirect('campanha');
             return;
         }
@@ -455,6 +458,15 @@ class CampanhaController extends Controller
 
         $this->validarContaMetaParaEnvio((int) $campanha['MTA_ID'], (int) $usuario['CLI_ID']);
 
+        if (\Services\EnvioCentralPrePagoService::usaPrePago((int) $usuario['CLI_ID'])) {
+            $reagendada = $this->campanhaModel->reagendarPrePago((int) $id, (int) $usuario['CLI_ID'], $dataAgendamento);
+            Session::flash($reagendada ? 'success' : 'error', $reagendada
+                ? 'Campanha reagendada com sucesso.'
+                : 'Escolha uma nova data para uma campanha que ainda esteja agendada.');
+            $this->redirect('campanha/detalhes&id=' . $id);
+            return;
+        }
+
         $this->campanhaModel->reagendar(
             $id,
             $usuario['CLI_ID'],
@@ -547,7 +559,7 @@ class CampanhaController extends Controller
                 );
 
             $retorno =
-                $meta->enviarTemplate(
+                $meta->peloEnvioDireto('teste-campanha')->enviarTemplate(
                     $telefone,
                     $campanha,
                     $parametros
