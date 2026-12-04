@@ -31,11 +31,16 @@
                         <p>Registre os dados depois de confirmar o pagamento da devolução.</p>
                         <div class="form-group">
                             <label for="valor-devolvido">Valor devolvido (R$)</label>
-                            <input class="form-control" id="valor-devolvido" name="valor_pago" type="number" min="0.01" step="0.01" required>
+                            <input class="form-control" id="valor-devolvido" name="valor_pago" type="number" min="0.01" step="0.01"
+                                value="<?= ComposicaoPagamentoPrePago::valorDecimal((int) $cancelamento['PPC_SaldoApuradoCentavos']); ?>" required>
                         </div>
                         <div class="form-group">
                             <label for="referencia-devolucao">Referência do pagamento</label>
-                            <input class="form-control" id="referencia-devolucao" name="referencia" maxlength="100" required>
+                            <input class="form-control" id="referencia-devolucao" name="referencia" maxlength="100"
+                                pattern="[A-Za-z0-9_.:\-]{1,100}" aria-describedby="ajuda-referencia-devolucao" required>
+                            <small id="ajuda-referencia-devolucao" class="form-text text-muted">
+                                Use o identificador do pagamento, sem espaços ou acentos.
+                            </small>
                         </div>
                         <button class="btn btn-primary" name="acao" value="confirmar">Registrar devolução confirmada</button>
                     <?php } ?>
@@ -68,9 +73,14 @@
                             <?php } else { ?>
                                 <p class="mb-2">Aprovada. Registre os dados após o pagamento externo.</p>
                                 <label for="valor-vaga-<?= $vagaId; ?>">Valor devolvido (R$)</label>
-                                <input id="valor-vaga-<?= $vagaId; ?>" class="form-control mb-2" type="number" min="0.01" step="0.01" name="valor_pago" required>
+                                <input id="valor-vaga-<?= $vagaId; ?>" class="form-control mb-2" type="number" min="0.01" step="0.01" name="valor_pago"
+                                    value="<?= ComposicaoPagamentoPrePago::valorDecimal((int) $vaga['PPP_VagaCentavos']); ?>" required>
                                 <label for="referencia-vaga-<?= $vagaId; ?>">Referência do pagamento</label>
-                                <input id="referencia-vaga-<?= $vagaId; ?>" class="form-control mb-2" maxlength="100" name="referencia" required>
+                                <input id="referencia-vaga-<?= $vagaId; ?>" class="form-control" maxlength="100" name="referencia"
+                                    pattern="[A-Za-z0-9_.:\-]{1,100}" aria-describedby="ajuda-referencia-vaga-<?= $vagaId; ?>" required>
+                                <small id="ajuda-referencia-vaga-<?= $vagaId; ?>" class="form-text text-muted mb-2">
+                                    Use o identificador do pagamento, sem espaços ou acentos.
+                                </small>
                                 <button class="btn btn-primary" name="acao" value="confirmar_vaga">Registrar devolução confirmada</button>
                             <?php } ?>
                         </form>

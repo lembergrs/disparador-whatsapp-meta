@@ -61,8 +61,14 @@ final class DevolucaoVagaPrePagoService
     public function confirmar(int $clienteId, int $vagaId, int $administradorId, int $centavos, string $referencia): void
     {
         $referencia = trim($referencia);
-        if ($administradorId <= 0 || $centavos <= 0 || !preg_match('/^[A-Za-z0-9_.:-]{1,100}$/D', $referencia)) {
-            throw new DomainException('Informe o administrador, o valor efetivo e a referência da devolução.');
+        if ($administradorId <= 0) {
+            throw new DomainException('Entre com uma conta de administrador para confirmar a devolução.');
+        }
+        if ($centavos <= 0) {
+            throw new DomainException('Informe o valor efetivamente devolvido.');
+        }
+        if (!preg_match('/^[A-Za-z0-9_.:-]{1,100}$/D', $referencia)) {
+            throw new DomainException('Informe a referência do pagamento usando letras sem acento, números, hífen, ponto, dois-pontos ou sublinhado, sem espaços.');
         }
 
         $this->transacao->executar(function () use ($clienteId, $vagaId, $administradorId, $centavos, $referencia) {

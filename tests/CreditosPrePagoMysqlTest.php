@@ -517,6 +517,8 @@ conferir(1, (int) $aprovado['PPC_AprovadoPor']);
 conferir($aprovado, $cancelamentos->aprovarDevolucao(3, 2));
 conferir(['disponivel'=>0, 'reservado'=>$valorDevolver], $s->saldo(3));
 rejeitar(fn () => $cancelamentos->registrarDevolucaoConfirmada(3, 2, 'ref-devolucao-3', $valorDevolver + 1));
+rejeitar(fn () => $cancelamentos->registrarDevolucaoConfirmada(3, 2, 'referência inválida', $valorDevolver));
+conferir(['disponivel'=>0, 'reservado'=>$valorDevolver], $s->saldo(3));
 $devolvido = $cancelamentos->registrarDevolucaoConfirmada(3, 2, 'ref-devolucao-3', $valorDevolver);
 conferir(2, (int) $devolvido['PPC_DevolvidoPor']);
 conferir($devolvido, $cancelamentos->registrarDevolucaoConfirmada(3, 2, 'ref-devolucao-3', $valorDevolver));
