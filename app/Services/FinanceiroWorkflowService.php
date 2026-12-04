@@ -51,6 +51,7 @@ class FinanceiroWorkflowService
 
     public function contratarPlano(int $clienteId, int $planoId, string $ciclo): array
     {
+        $this->validarFluxoContratualRecorrente($clienteId);
         if(!Plano::cicloValido($ciclo)){
             throw new \DomainException('Ciclo de cobrança inválido.');
         }
@@ -90,6 +91,15 @@ class FinanceiroWorkflowService
         $integracao = $this->integrarCobrancaAsaas($clienteId, (int) $cobrancaId, $plano, $ciclo);
         $this->log('contratacao', ['cliente_id'=>$clienteId, 'cobranca_id'=>$cobrancaId, 'sucesso'=>$integracao['sucesso']]);
         return array_merge($integracao, ['cobranca_id'=>(int) $cobrancaId, 'plano'=>$plano]);
+    }
+
+    private function validarFluxoContratualRecorrente(int $clienteId): void
+    {
+        $cliente = $this->clientes->buscar($clienteId);
+        $planoId = (int) ($cliente['CLI_Plano_DR'] ?? 0);
+        if ($planoId > 0 && PlanoPrePagoConfigService::ehPrePago($this->planos->buscar($planoId) ?: [])) {
+            throw new \DomainException('Este contrato precisa do fluxo específico de cancelamento ou migração do pré-pago.');
+        }
     }
 
     /**
@@ -575,6 +585,7 @@ class FinanceiroWorkflowService
 
     public function cancelarContrato(int $clienteId, string $motivo = ''): array
     {
+        $this->validarFluxoContratualRecorrente($clienteId);
         $this->transacao->executar(function() use ($clienteId){
             foreach($this->cobrancas->listarPendentesPorCliente($clienteId) as $cobranca){
                 $this->liberarDescontoIndicacao($cobranca, 'contrato_cancelado');
@@ -606,6 +617,7 @@ class FinanceiroWorkflowService
 
     public function alterarPlanoCliente(int $clienteId, int $planoId, string $ciclo): array
     {
+        $this->validarFluxoContratualRecorrente($clienteId);
         if(!Plano::cicloValido($ciclo)){ throw new \DomainException('Ciclo de cobrança inválido.'); }
         $plano = $this->planos->buscar($planoId);
         if(!$plano){ throw new \DomainException('Plano inválido.'); }
@@ -690,6 +702,7 @@ class FinanceiroWorkflowService
 
     public function reativarContrato(int $clienteId): array
     {
+        $this->validarFluxoContratualRecorrente($clienteId);
         $assinatura = $this->assinaturas->buscarUltimaPorCliente($clienteId);
         if(!$assinatura){ throw new \DomainException('Cliente não possui assinatura para reativação.'); }
         $plano = $this->planos->buscar($assinatura['PLA_ID']);

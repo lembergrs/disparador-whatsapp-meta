@@ -30,6 +30,29 @@ class CreditosPrePagoService
         ];
     }
 
+    public function extrato(int $clienteId, ?int $antesDe = null): array
+    {
+        if ($clienteId <= 0 || ($antesDe !== null && $antesDe <= 0)) {
+            throw new DomainException('Parâmetros de extrato inválidos.');
+        }
+
+        $filtro = $antesDe !== null ? 'AND CRM_ID < ?' : '';
+        $parametros = $antesDe !== null ? [$clienteId, $antesDe] : [$clienteId];
+        $movimentos = $this->executar("SELECT CRM_ID, CRM_Tipo, CRM_ValorCentavos,
+                CRM_DisponivelDepois, CRM_ReservadoDepois, CRM_Data
+            FROM creditos_movimentacoes WHERE CLI_ID = ? {$filtro} ORDER BY CRM_ID DESC LIMIT 26", $parametros)
+            ->fetchAll(PDO::FETCH_ASSOC);
+        $temMais = count($movimentos) > 25;
+        if ($temMais) {
+            array_pop($movimentos);
+        }
+
+        return [
+            'movimentos' => $movimentos,
+            'proximo' => $temMais ? (int) end($movimentos)['CRM_ID'] : null,
+        ];
+    }
+
     /**
      * Primitiva interna. O chamador financeiro deve validar titularidade,
      * modalidade, finalidade, valor e confirmacao do pagamento antes de chamar.

@@ -100,6 +100,7 @@ foreach (explode(';', file_get_contents(__DIR__ . '/../database/migrations/20261
 $gateway = new class extends Services\AsaasService {
     public array $pagamentos = [];
     public array $payloads = [];
+    public bool $perderResposta = false;
 
     public function __construct() {}
 
@@ -108,6 +109,10 @@ $gateway = new class extends Services\AsaasService {
         $id = 'pay_' . (count($this->pagamentos) + 1);
         $this->payloads[$id] = $payload;
         $this->pagamentos[$id] = $payload + ['id' => $id, 'status' => 'PENDING'];
+        if ($this->perderResposta) {
+            $this->perderResposta = false;
+            return ['sucesso' => false, 'http_code' => 0];
+        }
         return ['sucesso' => true, 'response' => $this->pagamentos[$id]];
     }
 
@@ -246,3 +251,28 @@ $envios->encerrar(3, 'campanha:10');
 rejeitar(fn () => $envios->iniciarTentativa(3, 'campanha:10', 'fila:179'));
 conferir(['disponivel'=>2345, 'reservado'=>0], $s->saldo(3));
 echo "OK: reserva integral, preço congelado, tentativa única, falha cobrada e liberação do saldo não utilizado.\n";
+
+$gateway->perderResposta = true;
+$pendente = $workflow->criarCobrancaPrePago(3, 10, 'recarga', 'pix-resposta-perdida', 1800);
+conferir(false, $pendente['sucesso']);
+conferir(5, count($gateway->payloads));
+$recuperada = $workflow->criarCobrancaPrePago(3, 10, 'recarga', 'pix-resposta-perdida', 1800);
+conferir(true, $recuperada['sucesso']);
+conferir($pendente['cobranca_id'], $recuperada['cobranca_id']);
+conferir(5, count($gateway->payloads));
+conferir('pay_5', (new Models\Cobranca())->buscar($recuperada['cobranca_id'])['COB_ProviderPaymentId']);
+
+rejeitar(fn () => $workflow->cancelarContrato(3));
+rejeitar(fn () => $workflow->contratarPlano(3, 11, 'mensal'));
+conferir('pago', (new Models\Cliente())->buscar(3)['CLI_StatusPagamento']);
+for ($i = 0; $i < 26; $i++) {
+    $s->creditarPagamentoConfirmado(3, 200 + $i, 100, '2026-12-04 11:00:00');
+}
+$primeiraPagina = $s->extrato(3);
+conferir(25, count($primeiraPagina['movimentos']));
+conferir((int) end($primeiraPagina['movimentos'])['CRM_ID'], $primeiraPagina['proximo']);
+$segundaPagina = $s->extrato(3, $primeiraPagina['proximo']);
+conferir(true, (int) $segundaPagina['movimentos'][0]['CRM_ID'] < $primeiraPagina['proximo']);
+conferir(null, $s->extrato(2)['proximo']);
+conferir(1, count($s->extrato(2)['movimentos']));
+echo "OK: extrato paginado, isolamento por cliente e proteção contra migração legada.\n";

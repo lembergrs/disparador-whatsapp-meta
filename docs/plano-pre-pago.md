@@ -38,6 +38,7 @@ Valores comerciais definitivos, tratamento fiscal de recargas e abatimentos, pol
 - A gestão de usuários considera as vagas adquiridas, registra a primeira ocupação na entrada ou reativação e preserva esse registro durante a reutilização. A devolução de vagas ainda requer o fluxo de reembolso.
 - A emissão manual da NFS-e recebe a discriminação editável, sugere a composição do Pix e persiste a descrição efetiva na reserva de processamento. Uma DPS já reservada conserva o texto utilizado.
 - A integração de tentativas com disparos manuais, campanhas, conversas e Partner API permanece pendente. Devem ser identificadas as chamadas reais à Meta e a recuperação de tentativas interrompidas, com exclusão do lançamento no consumo recorrente para envios pré-pagos.
-- Também estão pendentes o cancelamento com conciliação de reservas, a devolução de saldo e vagas, a migração com abatimento, a contratação pós-trial, o extrato e a homologação ponta a ponta.
+- O extrato do cliente pré-pago apresenta os saldos e a paginação por movimento.
+- Também estão pendentes o cancelamento com conciliação de reservas, a devolução de saldo e vagas, a migração com abatimento, a contratação pós-trial, o acesso ao histórico após migração e a homologação ponta a ponta.
 
 O teste de integração usa MariaDB/MySQL descartável, vazio e com prefixo `test_pre_pago_`. Execute `php tests/CreditosPrePagoMysqlTest.php` com `PRE_PAGO_TEST_DSN`, `PRE_PAGO_TEST_USER` e `PRE_PAGO_TEST_PASSWORD`. O teste usa um gateway Asaas simulado.

@@ -12,6 +12,8 @@ use Models\Assinatura;
 use Models\NfseEmissao;
 use Services\FinanceiroWorkflowService;
 use Services\FinanceiroAccessPolicyService;
+use Services\CreditosPrePagoService;
+use Services\PlanoPrePagoConfigService;
 
 class FinanceiroController extends Controller
 {
@@ -57,11 +59,17 @@ class FinanceiroController extends Controller
             $cobranca ?: null
         );
 
+        $planoAtual = $planoModel->buscar((int) ($usuario['CLI_Plano_DR'] ?? 0)) ?: [];
+        $saldoPrePago = PlanoPrePagoConfigService::ehPrePago($planoAtual)
+            ? (new CreditosPrePagoService())->saldo((int) $usuario['CLI_ID'])
+            : null;
+
         $this->view(
             'financeiro/index',
             [
                 'titulo' => 'Financeiro',
                 'planos' => $planos,
+                'saldoPrePago' => $saldoPrePago,
                 'cobranca' => $cobranca,
                 'faturasPerPageDefault' => 5,
                 'excedente' => $excedente,
@@ -74,6 +82,26 @@ class FinanceiroController extends Controller
     }
 
 
+
+    public function extratoPrePago()
+    {
+        Auth::clienteAdmin();
+        $usuario = Auth::usuario();
+        $clienteId = (int) ($usuario['CLI_ID'] ?? 0);
+        $planoAtual = (new Plano())->buscar((int) ($usuario['CLI_Plano_DR'] ?? 0)) ?: [];
+        if ($clienteId <= 0 || !PlanoPrePagoConfigService::ehPrePago($planoAtual)) {
+            http_response_code(404);
+            return;
+        }
+
+        $antesDe = filter_input(INPUT_GET, 'antes_de', FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+        $carteira = new CreditosPrePagoService();
+        $this->view('financeiro/extrato_pre_pago', [
+            'titulo' => 'Extrato pré-pago',
+            'saldo' => $carteira->saldo($clienteId),
+            'extrato' => $carteira->extrato($clienteId, $antesDe ?: null),
+        ]);
+    }
 
     public function faturasAjax()
     {

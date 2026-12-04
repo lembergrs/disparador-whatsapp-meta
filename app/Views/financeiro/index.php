@@ -65,6 +65,18 @@ $situacaoObrigacao = (string) ($situacaoFinanceira['situacao'] ?? 'regular');
 
 ?>
 
+<?php if (isset($saldoPrePago)) { ?>
+    <div class="card">
+        <div class="card-body d-flex justify-content-between align-items-center flex-wrap">
+            <div>
+                <strong>Saldo pré-pago disponível</strong>
+                <div>R$ <?= \Services\ComposicaoPagamentoPrePago::valorDecimal($saldoPrePago['disponivel'], ','); ?></div>
+            </div>
+            <a class="btn btn-outline-primary" href="<?= BASE_URL; ?>/index.php?url=financeiro/extratoPrePago">Ver extrato</a>
+        </div>
+    </div>
+<?php } ?>
+
 <?php if($avaliacao['ativo']){ ?>
 
     <div class="alert alert-info">
