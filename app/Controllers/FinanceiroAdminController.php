@@ -41,9 +41,11 @@ class FinanceiroAdminController extends Controller
         $clienteId = filter_input(INPUT_GET, 'cliente_id', FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
         $cliente = $clienteId ? (new Cliente())->buscar($clienteId) : null;
         $cancelamento = null;
+        $vagasPrePago = [];
         if ($cliente) {
             $plano = (new Plano())->buscar((int) ($cliente['CLI_Plano_DR'] ?? 0)) ?: [];
-            if (\Services\PlanoPrePagoConfigService::ehPrePago($plano)) {
+            if (\Services\PlanoPrePagoConfigService::ehPrePago($plano) || ($cliente['CLI_AbaterSaldoPrePago'] ?? 'N') === 'S') {
+                $vagasPrePago = (new \Services\DevolucaoVagaPrePagoService())->listar($clienteId);
                 $cancelamento = (new \Services\CancelamentoPrePagoService())->buscar($clienteId);
             }
         }
@@ -52,6 +54,7 @@ class FinanceiroAdminController extends Controller
             'titulo' => 'Cancelamento pré-pago',
             'cliente' => $cliente,
             'cancelamento' => $cancelamento,
+            'vagasPrePago' => $vagasPrePago,
         ]);
     }
 
@@ -72,15 +75,25 @@ class FinanceiroAdminController extends Controller
             } elseif ($acao === 'aprovar') {
                 $servico->aprovarDevolucao($clienteId, $administradorId);
                 Session::flash('success', 'Devolução aprovada e saldo reservado.');
-            } elseif ($acao === 'confirmar') {
+            } elseif ($acao === 'aprovar_vaga') {
+                $vagaId = filter_input(INPUT_POST, 'vaga_id', FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]) ?: 0;
+                (new \Services\DevolucaoVagaPrePagoService())->aprovar($clienteId, $vagaId, $administradorId);
+                Session::flash('success', 'Devolução aprovada e vaga retirada do limite de usuários.');
+            } elseif (in_array($acao, ['confirmar', 'confirmar_vaga'], true)) {
                 $valor = $_POST['valor_pago'] ?? '';
                 if (!is_string($valor) || !preg_match('/^([0-9]{1,8})(?:[,.]([0-9]{1,2}))?$/D', trim($valor), $partes)) {
                     throw new \DomainException('Informe o valor efetivamente devolvido.');
                 }
                 $centavos = (int) $partes[1] * 100 + (int) str_pad($partes[2] ?? '', 2, '0');
                 $referencia = is_string($_POST['referencia'] ?? null) ? $_POST['referencia'] : '';
-                $servico->registrarDevolucaoConfirmada($clienteId, $administradorId, $referencia, $centavos);
-                Session::flash('success', 'Devolução confirmada e saldo baixado.');
+                if ($acao === 'confirmar_vaga') {
+                    $vagaId = filter_input(INPUT_POST, 'vaga_id', FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]) ?: 0;
+                    (new \Services\DevolucaoVagaPrePagoService())->confirmar($clienteId, $vagaId, $administradorId, $centavos, $referencia);
+                    Session::flash('success', 'Devolução da vaga confirmada.');
+                } else {
+                    $servico->registrarDevolucaoConfirmada($clienteId, $administradorId, $referencia, $centavos);
+                    Session::flash('success', 'Devolução confirmada e saldo baixado.');
+                }
             } else {
                 throw new \DomainException('Ação inválida para o cancelamento.');
             }

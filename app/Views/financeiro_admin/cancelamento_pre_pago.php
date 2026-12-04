@@ -46,3 +46,40 @@
         <?php } ?>
     </div>
 </div>
+
+<?php if (!empty($vagasPrePago)) { ?>
+    <div class="card">
+        <div class="card-header"><h3 class="card-title">Devoluções de vagas adicionais</h3></div>
+        <div class="card-body">
+            <?php foreach ($vagasPrePago as $vaga) {
+                $vagaId = (int) $vaga['PPV_ID'];
+                $valor = ComposicaoPagamentoPrePago::valorDecimal((int) $vaga['PPP_VagaCentavos'], ',');
+            ?>
+                <div class="border-bottom pb-3 mb-3">
+                    <strong>Vaga #<?= $vagaId; ?> · R$ <?= $valor; ?></strong>
+                    <?php if ($vaga['PPV_ReembolsadoEm'] !== null) { ?>
+                        <p class="mb-0">Devolução registrada.</p>
+                    <?php } elseif (!empty($vaga['elegivel']) || $vaga['PPV_DevolucaoAprovadaEm'] !== null) { ?>
+                        <form method="post" action="<?= BASE_URL; ?>/index.php?url=financeiroAdmin/atualizarCancelamentoPrePago">
+                            <?= \Core\Csrf::input(); ?>
+                            <input type="hidden" name="cliente_id" value="<?= (int) $cliente['CLI_ID']; ?>">
+                            <input type="hidden" name="vaga_id" value="<?= $vagaId; ?>">
+                            <?php if ($vaga['PPV_DevolucaoAprovadaEm'] === null) { ?>
+                                <button class="btn btn-outline-primary my-2" name="acao" value="aprovar_vaga">Aprovar devolução da vaga</button>
+                            <?php } else { ?>
+                                <p class="mb-2">Aprovada. Registre os dados após o pagamento externo.</p>
+                                <label for="valor-vaga-<?= $vagaId; ?>">Valor devolvido (R$)</label>
+                                <input id="valor-vaga-<?= $vagaId; ?>" class="form-control mb-2" type="number" min="0.01" step="0.01" name="valor_pago" required>
+                                <label for="referencia-vaga-<?= $vagaId; ?>">Referência do pagamento</label>
+                                <input id="referencia-vaga-<?= $vagaId; ?>" class="form-control mb-2" maxlength="100" name="referencia" required>
+                                <button class="btn btn-primary" name="acao" value="confirmar_vaga">Registrar devolução confirmada</button>
+                            <?php } ?>
+                        </form>
+                    <?php } else { ?>
+                        <p class="mb-0"><?= $vaga['PPV_PrimeiraOcupacaoEm'] !== null ? 'Vaga já ocupada.' : 'Prazo de devolução encerrado.'; ?></p>
+                    <?php } ?>
+                </div>
+            <?php } ?>
+        </div>
+    </div>
+<?php } ?>

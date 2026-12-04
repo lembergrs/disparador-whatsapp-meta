@@ -62,7 +62,7 @@ final class PagamentoPrePago
 
     public function contarVagas(int $clienteId): int
     {
-        $stmt = $this->db->prepare('SELECT COUNT(*) FROM pre_pago_vagas WHERE CLI_ID = ? AND PPV_ReembolsadoEm IS NULL');
+        $stmt = $this->db->prepare('SELECT COUNT(*) FROM pre_pago_vagas WHERE CLI_ID = ? AND PPV_ReembolsadoEm IS NULL AND PPV_DevolucaoAprovadaEm IS NULL');
         $stmt->execute([$clienteId]);
 
         return (int) $stmt->fetchColumn();
@@ -70,7 +70,7 @@ final class PagamentoPrePago
 
     public function registrarOcupacao(int $clienteId, int $indice): void
     {
-        $stmt = $this->db->prepare('SELECT PPV_ID FROM pre_pago_vagas WHERE CLI_ID = ? AND PPV_ReembolsadoEm IS NULL
+        $stmt = $this->db->prepare('SELECT PPV_ID FROM pre_pago_vagas WHERE CLI_ID = ? AND PPV_ReembolsadoEm IS NULL AND PPV_DevolucaoAprovadaEm IS NULL
             ORDER BY PPV_ID LIMIT 1 OFFSET ? FOR UPDATE');
         $stmt->bindValue(1, $clienteId, PDO::PARAM_INT);
         $stmt->bindValue(2, $indice, PDO::PARAM_INT);

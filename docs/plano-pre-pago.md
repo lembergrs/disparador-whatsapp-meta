@@ -36,7 +36,7 @@ Definir valores comerciais definitivos antes da publicação. Validar origem de 
 
 - A carteira, os lotes FIFO e as operações de reserva, débito e liberação foram implementados. O fluxo de tentativas registra o resultado da chamada externa, preserva o preço unitário da operação e retém o encerramento enquanto houver resultado incerto.
 - O fluxo Pix interno preserva a composição original por cobrança e valida valor, cliente Asaas, referência e meio de pagamento antes da liquidação. A oferta pós-trial no Financeiro e seu formulário dependem de `PRE_PAGO_CONTRATACAO_HABILITADA`, desativada por padrão. Apenas planos pré-pagos ativos e marcados como públicos aparecem nessa oferta. A homologação do Asaas deve validar o formato dos eventos e o cenário de criação externa com resposta perdida.
-- A gestão de usuários considera as vagas adquiridas, registra a primeira ocupação na entrada ou reativação e preserva esse registro durante a reutilização. A devolução de vagas ainda requer o fluxo de reembolso.
+- A gestão de usuários considera as vagas adquiridas, registra a primeira ocupação na entrada ou reativação e preserva esse registro durante a reutilização. A aprovação da devolução retira a vaga do limite de usuários e exige que ela nunca tenha sido ocupada e que a compra tenha ocorrido há até sete dias.
 - A emissão manual da NFS-e recebe a discriminação editável, sugere a composição do Pix e persiste a descrição efetiva na reserva de processamento. Uma DPS já reservada conserva o texto utilizado.
 - A Central de Conversas debita uma tentativa por chamada de envio ao WhatsApp, depois das validações locais, incluindo texto, template, mídia e reações. Upload isolado e eventos recebidos não passam pelo débito. Respostas ambíguas permanecem para conciliação.
 - A fila de disparos manuais usa uma referência estável por item. A recuperação reaproveita a confirmação já registrada e bloqueia novo envio automático quando houver recusa registrada ou resultado incerto. Envios debitados na carteira ficam fora do consumo recorrente.
@@ -47,6 +47,6 @@ Definir valores comerciais definitivos antes da publicação. Validar origem de 
 - O serviço de devolução de saldo registra o administrador que aprovou, reserva o valor apurado e só baixa a reserva após confirmar o valor e registrar a referência externa da devolução.
 - O Financeiro Administrativo permite consultar a solicitação, apurar, aprovar e registrar uma devolução confirmada externamente.
 - As transferências de devolução são realizadas manualmente fora do sistema. A integração de devoluções com o Asaas fica fora do escopo desta etapa.
-- Ainda estão pendentes o fluxo de registro da devolução de vagas e a homologação ponta a ponta.
+- O Financeiro Administrativo também registra as devoluções de vagas pagas externamente. A homologação ponta a ponta permanece pendente.
 
 O teste de integração usa MariaDB/MySQL descartável, vazio e com prefixo `test_pre_pago_`. Execute `php tests/CreditosPrePagoMysqlTest.php` com `PRE_PAGO_TEST_DSN`, `PRE_PAGO_TEST_USER` e `PRE_PAGO_TEST_PASSWORD`. O teste usa um gateway Asaas simulado.

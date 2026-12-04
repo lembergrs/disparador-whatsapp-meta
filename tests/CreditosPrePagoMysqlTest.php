@@ -97,6 +97,7 @@ foreach (explode(';', file_get_contents(__DIR__ . '/../database/migrations/20261
         $db->exec($sql);
     }
 }
+$db->exec(file_get_contents(__DIR__ . '/../database/migrations/20261204_add_pre_pago_devolucao_vagas.sql'));
 $gateway = new class extends Services\AsaasService {
     public array $pagamentos = [];
     public array $payloads = [];
@@ -462,3 +463,26 @@ rejeitar(fn () => $cancelamentos->registrarDevolucaoConfirmada(3, 2, 'outra-ref'
 conferir(['disponivel'=>0, 'reservado'=>0], $s->saldo(3));
 conferir(1, (int) $db->query("SELECT COUNT(*) FROM creditos_movimentacoes WHERE CLI_ID=3 AND CRM_Tipo='reembolso'")->fetchColumn());
 echo "OK: aprovação de devolução, reserva, confirmação e baixa única do saldo.\n";
+
+$devolucoesVaga = new Services\DevolucaoVagaPrePagoService();
+$vagaOcupada = $devolucoesVaga->listar(3)[0];
+rejeitar(fn () => $devolucoesVaga->aprovar(3, (int) $vagaOcupada['PPV_ID'], 1));
+$workflow->criarCobrancaPrePago(5, 10, 'vaga', 'vaga-reembolsavel');
+$confirmar('pay_8', 'PAYMENT_RECEIVED', ['status' => 'RECEIVED']);
+$vagaDevolucao = (int) $devolucoesVaga->listar(5)[0]['PPV_ID'];
+conferir(1, (new Models\PagamentoPrePago())->contarVagas(5));
+rejeitar(fn () => $devolucoesVaga->aprovar(4, $vagaDevolucao, 1));
+rejeitar(fn () => $devolucoesVaga->confirmar(5, $vagaDevolucao, 1, 2500, 'devolucao-vaga-5'));
+$devolucoesVaga->aprovar(5, $vagaDevolucao, 1);
+conferir(0, (new Models\PagamentoPrePago())->contarVagas(5));
+rejeitar(fn () => $devolucoesVaga->confirmar(5, $vagaDevolucao, 1, 2600, 'devolucao-vaga-5'));
+$devolucoesVaga->confirmar(5, $vagaDevolucao, 1, 2500, 'devolucao-vaga-5');
+$devolucoesVaga->confirmar(5, $vagaDevolucao, 2, 2500, 'devolucao-vaga-5');
+conferir(1, (int) $devolucoesVaga->listar(5)[0]['PPV_DevolucaoConfirmadaPor']);
+conferir(['disponivel'=>0, 'reservado'=>0], $s->saldo(5));
+$workflow->criarCobrancaPrePago(5, 10, 'vaga', 'vaga-prazo-encerrado');
+$confirmar('pay_9', 'PAYMENT_RECEIVED', ['status' => 'RECEIVED']);
+$vagaVencida = (int) $devolucoesVaga->listar(5)[0]['PPV_ID'];
+$db->prepare('UPDATE pre_pago_vagas SET PPV_PagoEm = DATE_SUB(NOW(), INTERVAL 8 DAY) WHERE PPV_ID = ?')->execute([$vagaVencida]);
+rejeitar(fn () => $devolucoesVaga->aprovar(5, $vagaVencida, 1));
+echo "OK: devolução manual de vaga, prazo, primeira ocupação e confirmação idempotente.\n";
