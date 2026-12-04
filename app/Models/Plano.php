@@ -170,6 +170,14 @@ class Plano
         return $sql->execute([$id]);
     }
 
+    public static function aceitaMigracaoPrePago(array $plano): bool
+    {
+        $nome = mb_strtolower(trim((string) ($plano['PLA_Nome'] ?? '')), 'UTF-8');
+
+        return in_array($nome, ['básico', 'basico', 'profissional'], true)
+            && self::valorPorCiclo($plano, 'mensal') > 0;
+    }
+
     public static function cicloValido($ciclo)
     {
         return array_key_exists($ciclo, self::CICLOS);

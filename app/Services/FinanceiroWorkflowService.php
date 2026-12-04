@@ -626,15 +626,11 @@ class FinanceiroWorkflowService
     public function migrarClientePrePago(int $clienteId, int $planoId): array
     {
         $plano = $this->planos->buscarPublico($planoId);
-        $nome = mb_strtolower(trim((string) ($plano['PLA_Nome'] ?? '')), 'UTF-8');
-        if (!$plano || !in_array($nome, ['básico', 'basico', 'profissional'], true)) {
+        if (!$plano || !Plano::aceitaMigracaoPrePago($plano)) {
             throw new \DomainException('A migração pré-paga está disponível para Básico e Profissional.');
         }
         $ciclo = 'mensal';
         $valor = Plano::valorPorCiclo($plano, $ciclo);
-        if ($valor <= 0) {
-            throw new \DomainException('O plano de destino precisa ter uma mensalidade válida.');
-        }
 
         $id = $this->transacao->executar(function () use ($clienteId, $plano, $planoId, $ciclo, $valor) {
             $cliente = $this->clientes->buscarParaAtualizacao($clienteId);

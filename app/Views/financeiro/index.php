@@ -77,6 +77,38 @@ $situacaoObrigacao = (string) ($situacaoFinanceira['situacao'] ?? 'regular');
     </div>
 <?php } ?>
 
+<?php if (!empty($planosMigracao)) { ?>
+    <div class="card">
+        <div class="card-header"><h3 class="card-title">Migrar para um plano mensal</h3></div>
+        <div class="card-body">
+            <p>Seu saldo disponível será descontado das mensalidades após os descontos do sistema, até zerar. O saldo não será devolvido em dinheiro na migração.</p>
+            <form method="post" action="<?= BASE_URL; ?>/index.php?url=financeiro/migrarPrePago">
+                <?= \Core\Csrf::input(); ?>
+                <div class="form-group">
+                    <label for="plano-migracao-pre-pago">Plano de destino</label>
+                    <select class="form-control" id="plano-migracao-pre-pago" name="plano" required>
+                        <option value="">Selecione</option>
+                        <?php foreach ($planosMigracao as $destino) { ?>
+                            <option value="<?= (int) $destino['PLA_ID']; ?>">
+                                <?= htmlspecialchars($destino['PLA_Nome'], ENT_QUOTES, 'UTF-8'); ?>
+                                · R$ <?= number_format(valorPlanoCicloFinanceiro($destino, 'mensal'), 2, ',', '.'); ?> por mês
+                            </option>
+                        <?php } ?>
+                    </select>
+                </div>
+                <div class="form-check mb-3">
+                    <input class="form-check-input" type="checkbox" id="confirmar-migracao-pre-pago"
+                        name="confirmar_migracao" value="1" required>
+                    <label class="form-check-label" for="confirmar-migracao-pre-pago">
+                        Confirmo a mudança para o plano mensal e o uso do saldo nas próximas cobranças.
+                    </label>
+                </div>
+                <button type="submit" class="btn btn-primary">Confirmar migração</button>
+            </form>
+        </div>
+    </div>
+<?php } ?>
+
 <?php if($avaliacao['ativo']){ ?>
 
     <div class="alert alert-info">
@@ -352,6 +384,7 @@ $situacaoObrigacao = (string) ($situacaoFinanceira['situacao'] ?? 'regular');
 }
 </style>
 
+<?php if (empty($emPrePago)) { ?>
 <div class="card" id="cardPlanosFinanceiro" <?= $assinaturaAtiva ? 'style="display:none;"' : ''; ?>>
 
     <div class="card-header d-flex align-items-center justify-content-between">
@@ -542,6 +575,8 @@ $situacaoObrigacao = (string) ($situacaoFinanceira['situacao'] ?? 'regular');
     </div>
 
 </div>
+
+<?php } ?>
 
 <script>
 document.addEventListener('DOMContentLoaded', function(){

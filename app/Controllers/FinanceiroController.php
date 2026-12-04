@@ -60,6 +60,11 @@ class FinanceiroController extends Controller
         );
 
         $planoAtual = $planoModel->buscar((int) ($usuario['CLI_Plano_DR'] ?? 0)) ?: [];
+        $emPrePago = PlanoPrePagoConfigService::ehPrePago($planoAtual);
+        $planosMigracao = $emPrePago && ($usuario['CLI_StatusCadastro'] ?? '') === 'ativo'
+            && ($usuario['CLI_StatusPagamento'] ?? '') === 'pago'
+            ? array_values(array_filter($planos, [Plano::class, 'aceitaMigracaoPrePago']))
+            : [];
         $saldoPrePago = $this->podeConsultarCarteira((int) $usuario['CLI_ID'], $planoAtual)
             ? (new CreditosPrePagoService())->saldo((int) $usuario['CLI_ID'])
             : null;
@@ -70,6 +75,8 @@ class FinanceiroController extends Controller
                 'titulo' => 'Financeiro',
                 'planos' => $planos,
                 'saldoPrePago' => $saldoPrePago,
+                'emPrePago' => $emPrePago,
+                'planosMigracao' => $planosMigracao,
                 'cobranca' => $cobranca,
                 'faturasPerPageDefault' => 5,
                 'excedente' => $excedente,
@@ -437,6 +444,32 @@ class FinanceiroController extends Controller
             Session::flash('error', $e->getMessage());
         }catch(\Throwable $e){
             Session::flash('error', 'Erro ao gerar cobrança.');
+        }
+
+        $this->redirect('financeiro');
+    }
+
+    public function migrarPrePago()
+    {
+        $this->validarCsrfPost();
+        Auth::clienteAdmin();
+        Auth::bloquearAcaoSensivelEmImpersonacao();
+
+        try {
+            $usuario = Auth::usuario();
+            $planoId = filter_input(INPUT_POST, 'plano', FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+            if (!$planoId || ($_POST['confirmar_migracao'] ?? '') !== '1') {
+                throw new \DomainException('Escolha o plano de destino e confirme a migração.');
+            }
+            $resultado = (new FinanceiroWorkflowService())->migrarClientePrePago((int) $usuario['CLI_ID'], $planoId);
+            Auth::atualizarStatusCliente();
+            Session::flash(!empty($resultado['sucesso']) ? 'success' : 'warning',
+                $resultado['mensagem'] ?? 'A migração aguarda a integração da cobrança.');
+        } catch (\DomainException $e) {
+            Session::flash('error', $e->getMessage());
+        } catch (\Throwable $e) {
+            error_log('[financeiro/migrarPrePago] ' . get_class($e));
+            Session::flash('error', 'Não foi possível concluir a migração. Consulte suas cobranças antes de tentar novamente.');
         }
 
         $this->redirect('financeiro');
