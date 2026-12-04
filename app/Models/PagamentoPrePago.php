@@ -63,11 +63,11 @@ final class PagamentoPrePago
     {
         $stmt = $this->db->prepare(
             'INSERT INTO pre_pago_pagamentos (COB_ID, CLI_ID, PLA_ID, PPP_Chave, PPP_AtivacaoCentavos,
-                PPP_RecargaCentavos, PPP_VagaCentavos, PPP_Discriminacao) VALUES (?, ?, ?, ?, ?, ?, ?, ?)'
+                PPP_RecargaCentavos, PPP_VagaCentavos, PPP_QuantidadeVagas, PPP_Discriminacao) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)'
         );
         $stmt->execute([
             $cobrancaId, $clienteId, $planoId, $chave, $composicao['ativacao_centavos'],
-            $composicao['recarga_centavos'], $composicao['vaga_centavos'], $composicao['discriminacao']
+            $composicao['recarga_centavos'], $composicao['vaga_centavos'], $composicao['quantidade_vagas'], $composicao['discriminacao']
         ]);
     }
 
@@ -95,9 +95,11 @@ final class PagamentoPrePago
         $stmt->execute([$vagaId]);
     }
 
-    public function concederVaga(int $cobrancaId, int $clienteId, string $pagoEm): void
+    public function concederVagas(int $cobrancaId, int $clienteId, string $pagoEm, int $quantidade): void
     {
-        $stmt = $this->db->prepare('INSERT INTO pre_pago_vagas (COB_ID, CLI_ID, PPV_PagoEm) VALUES (?, ?, ?)');
-        $stmt->execute([$cobrancaId, $clienteId, $pagoEm]);
+        $stmt = $this->db->prepare('INSERT INTO pre_pago_vagas (COB_ID, CLI_ID, PPV_PagoEm, PPV_Ordem) VALUES (?, ?, ?, ?)');
+        for ($ordem = 1; $ordem <= $quantidade; $ordem++) {
+            $stmt->execute([$cobrancaId, $clienteId, $pagoEm, $ordem]);
+        }
     }
 }

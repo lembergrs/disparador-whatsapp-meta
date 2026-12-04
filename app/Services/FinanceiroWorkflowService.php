@@ -115,14 +115,14 @@ class FinanceiroWorkflowService
     /**
      * Fluxo interno de homologação. A contratação pública permanece desabilitada.
      */
-    public function criarCobrancaPrePago(int $clienteId, int $planoId, string $tipo, string $chave, int $recargaCentavos = 0): array
+    public function criarCobrancaPrePago(int $clienteId, int $planoId, string $tipo, string $chave, int $recargaCentavos = 0, int $quantidadeVagas = 1): array
     {
         if (!preg_match('/^[A-Za-z0-9_-]{1,100}$/D', $chave)) {
             throw new \DomainException('Chave inválida para cobrança pré-paga.');
         }
 
         $pagamentos = new PagamentoPrePago();
-        $cobrancaId = $this->transacao->executar(function () use ($pagamentos, $clienteId, $planoId, $tipo, $chave, $recargaCentavos) {
+        $cobrancaId = $this->transacao->executar(function () use ($pagamentos, $clienteId, $planoId, $tipo, $chave, $recargaCentavos, $quantidadeVagas) {
             $cliente = $this->clientes->buscarParaAtualizacao($clienteId);
             $plano = $this->planos->buscar($planoId);
             if (!$cliente || !$plano || ($plano['PLA_Ativo'] ?? '') !== 'S' || !PlanoPrePagoConfigService::ehPrePago($plano)) {
@@ -135,7 +135,8 @@ class FinanceiroWorkflowService
                 $tipoOriginal = $composicao['ativacao_centavos'] > 0 ? 'ativacao'
                     : ($composicao['vaga_centavos'] > 0 ? 'vaga' : 'recarga');
                 if ((int) $existente['PLA_ID'] !== $planoId || $tipoOriginal !== $tipo
-                    || $composicao['recarga_centavos'] !== $recargaCentavos) {
+                    || $composicao['recarga_centavos'] !== $recargaCentavos
+                    || $composicao['quantidade_vagas'] !== $quantidadeVagas) {
                     throw new \DomainException('A chave já identifica uma cobrança com outros dados.');
                 }
                 return (int) $existente['COB_ID'];
@@ -144,7 +145,7 @@ class FinanceiroWorkflowService
             $composicao = match ($tipo) {
                 'ativacao' => ComposicaoPagamentoPrePago::ativacao($plano, $recargaCentavos),
                 'recarga' => ComposicaoPagamentoPrePago::recarga($plano, $recargaCentavos),
-                'vaga' => ComposicaoPagamentoPrePago::vagaAdicional($plano),
+                'vaga' => ComposicaoPagamentoPrePago::vagaAdicional($plano, $quantidadeVagas),
                 default => throw new \DomainException('Finalidade de cobrança pré-paga inválida.'),
             };
             if ($tipo === 'vaga' && $recargaCentavos !== 0) {
@@ -512,7 +513,7 @@ class FinanceiroWorkflowService
                 (new CreditosPrePagoService())->creditarPagamentoConfirmado($clienteId, $id, $composicao['recarga_centavos'], $pagoEm);
             }
             if ($composicao['vaga_centavos'] > 0) {
-                $pagamentos->concederVaga($id, $clienteId, $pagoEm);
+                $pagamentos->concederVagas($id, $clienteId, $pagoEm, $composicao['quantidade_vagas']);
             }
             if ($ativacao && !$this->clientes->atualizarEstadoFinanceiro($clienteId, [
                 'plano' => (int) $cobranca['PLA_ID'], 'status_pagamento' => 'pago',

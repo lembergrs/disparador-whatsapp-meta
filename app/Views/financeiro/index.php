@@ -81,25 +81,63 @@ $situacaoObrigacao = (string) ($situacaoFinanceira['situacao'] ?? 'regular');
     $valorCompra = \Services\ComposicaoPagamentoPrePago::class;
 ?>
     <div class="card">
-        <div class="card-header"><h3 class="card-title">Recarga e vagas adicionais</h3></div>
-        <div class="card-body row">
-            <form class="col-md-6 mb-3" method="post" action="<?= BASE_URL; ?>/index.php?url=financeiro/comprarPrePago">
-                <?= \Core\Csrf::input(); ?>
-                <input type="hidden" name="tipo" value="recarga">
-                <input type="hidden" name="chave" value="<?= bin2hex(random_bytes(16)); ?>">
-                <label for="valor-recarga-pre-pago">Valor da recarga (R$)</label>
-                <input class="form-control mb-2" id="valor-recarga-pre-pago" name="recarga" type="number"
-                    min="<?= $valorCompra::valorDecimal($comprasPrePago['recarga_minima']); ?>" max="99999999.99" step="0.01" required>
-                <button class="btn btn-primary" type="submit">Gerar Pix de recarga</button>
-            </form>
-            <form class="col-md-6 mb-3" id="comprar-vaga-pre-pago" method="post" action="<?= BASE_URL; ?>/index.php?url=financeiro/comprarPrePago">
-                <?= \Core\Csrf::input(); ?>
-                <input type="hidden" name="tipo" value="vaga">
-                <input type="hidden" name="chave" value="<?= bin2hex(random_bytes(16)); ?>">
-                <p>Uma vaga adicional por R$ <?= $valorCompra::valorDecimal($comprasPrePago['usuario_adicional'], ','); ?>, em pagamento único.</p>
-                <button class="btn btn-outline-primary" type="submit">Gerar Pix da vaga</button>
-            </form>
+        <div class="card-body">
+            <div class="row">
+                <div class="col-md-6 d-flex mb-3 mb-md-0">
+                    <form class="border rounded p-3 w-100 d-flex flex-column" method="post"
+                        action="<?= BASE_URL; ?>/index.php?url=financeiro/comprarPrePago">
+                        <?= \Core\Csrf::input(); ?>
+                        <input type="hidden" name="tipo" value="recarga">
+                        <input type="hidden" name="chave" value="<?= bin2hex(random_bytes(16)); ?>">
+                        <h3 class="h5">Recarregar saldo</h3>
+                        <p class="text-muted mb-3">Recarga mínima de R$ <?= $valorCompra::valorDecimal($comprasPrePago['recarga_minima'], ','); ?>.</p>
+                        <div class="form-group">
+                            <label for="valor-recarga-pre-pago">Valor da recarga (R$)</label>
+                            <input class="form-control" id="valor-recarga-pre-pago" name="recarga" type="number"
+                                min="<?= $valorCompra::valorDecimal($comprasPrePago['recarga_minima']); ?>"
+                                max="99999999.99" step="0.01" required>
+                        </div>
+                        <button class="btn btn-primary align-self-start mt-auto" type="submit">Gerar Pix de recarga</button>
+                    </form>
+                </div>
+                <div class="col-md-6 d-flex">
+                    <form class="border rounded p-3 w-100 d-flex flex-column" id="comprar-vaga-pre-pago" method="post"
+                        action="<?= BASE_URL; ?>/index.php?url=financeiro/comprarPrePago">
+                        <?= \Core\Csrf::input(); ?>
+                        <input type="hidden" name="tipo" value="vaga">
+                        <input type="hidden" name="chave" value="<?= bin2hex(random_bytes(16)); ?>">
+                        <h3 class="h5">Comprar vagas adicionais</h3>
+                        <p class="text-muted mb-3">R$ <?= $valorCompra::valorDecimal($comprasPrePago['usuario_adicional'], ','); ?> por vaga, em pagamento único.</p>
+                        <div class="form-row align-items-end mb-3">
+                            <div class="col-6">
+                                <label for="quantidade-vagas-pre-pago">Quantidade</label>
+                                <input class="form-control" id="quantidade-vagas-pre-pago" name="quantidade_vagas" type="number"
+                                    min="1" max="<?= $valorCompra::MAX_VAGAS_POR_COMPRA; ?>" step="1" value="1" required
+                                    data-valor-unitario="<?= (int) $comprasPrePago['usuario_adicional']; ?>">
+                            </div>
+                            <div class="col-6">
+                                <span class="d-block mb-1 text-muted">Total</span>
+                                <output class="d-block mb-2 font-weight-bold" id="total-vagas-pre-pago"
+                                    for="quantidade-vagas-pre-pago" aria-live="polite">R$ <?= $valorCompra::valorDecimal($comprasPrePago['usuario_adicional'], ','); ?></output>
+                            </div>
+                        </div>
+                        <button class="btn btn-primary align-self-start mt-auto" type="submit">Gerar Pix das vagas</button>
+                    </form>
+                </div>
+            </div>
         </div>
+        <script>
+            (() => {
+                const quantidade = document.getElementById('quantidade-vagas-pre-pago');
+                const total = document.getElementById('total-vagas-pre-pago');
+                const moeda = new Intl.NumberFormat('pt-BR', {style: 'currency', currency: 'BRL'});
+                quantidade.addEventListener('input', () => {
+                    total.textContent = quantidade.validity.valid
+                        ? moeda.format(quantidade.valueAsNumber * Number(quantidade.dataset.valorUnitario) / 100)
+                        : '—';
+                });
+            })();
+        </script>
         <?php if (!empty($pixPrePagoAbertos)) { ?>
             <div class="list-group list-group-flush">
                 <?php foreach ($pixPrePagoAbertos as $pixAberto) {

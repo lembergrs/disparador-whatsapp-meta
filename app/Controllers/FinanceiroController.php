@@ -554,8 +554,17 @@ class FinanceiroController extends Controller
             }
             $cliente = (new \Models\Cliente())->buscar($clienteId);
             $recarga = $tipo === 'recarga' ? $this->recargaEmCentavos($_POST['recarga'] ?? '') : 0;
+            $quantidadeVagas = 1;
+            if ($tipo === 'vaga') {
+                $quantidadeVagas = filter_input(INPUT_POST, 'quantidade_vagas', FILTER_VALIDATE_INT, [
+                    'options' => ['min_range' => 1, 'max_range' => \Services\ComposicaoPagamentoPrePago::MAX_VAGAS_POR_COMPRA],
+                ]);
+                if (!$quantidadeVagas) {
+                    throw new \DomainException('Informe uma quantidade válida de vagas adicionais.');
+                }
+            }
             $resultado = (new FinanceiroWorkflowService())->criarCobrancaPrePago(
-                $clienteId, (int) ($cliente['CLI_Plano_DR'] ?? 0), $tipo, $chave, $recarga
+                $clienteId, (int) ($cliente['CLI_Plano_DR'] ?? 0), $tipo, $chave, $recarga, $quantidadeVagas
             );
             Session::flash(!empty($resultado['sucesso']) ? 'success' : 'warning',
                 $resultado['mensagem'] ?? 'Consulte o Pix no Financeiro.');

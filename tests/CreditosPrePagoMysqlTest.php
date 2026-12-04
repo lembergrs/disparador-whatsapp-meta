@@ -113,6 +113,17 @@ foreach (explode(';', file_get_contents(__DIR__ . '/../database/migrations/20261
     }
 }
 $db->exec(file_get_contents(__DIR__ . '/../database/migrations/20261204_add_pre_pago_devolucao_vagas.sql'));
+$db->exec("INSERT INTO pre_pago_pagamentos
+    (COB_ID, CLI_ID, PLA_ID, PPP_Chave, PPP_VagaCentavos, PPP_Discriminacao)
+    VALUES (990, 99, 10, 'vaga-legado', 2500, 'Vaga legada')");
+$db->exec("INSERT INTO pre_pago_vagas (COB_ID, CLI_ID, PPV_PagoEm) VALUES (990, 99, NOW())");
+foreach (explode(';', file_get_contents(__DIR__ . '/../database/migrations/20261204_update_pre_pago_quantidade_vagas.sql')) as $sql) {
+    if (trim($sql) !== '') {
+        $db->exec($sql);
+    }
+}
+conferir(1, (int) $db->query('SELECT PPP_QuantidadeVagas FROM pre_pago_pagamentos WHERE COB_ID=990')->fetchColumn());
+conferir(1, (int) $db->query('SELECT PPV_Ordem FROM pre_pago_vagas WHERE COB_ID=990')->fetchColumn());
 $gateway = new class extends Services\AsaasService {
     public array $pagamentos = [];
     public array $payloads = [];
@@ -533,3 +544,24 @@ $workflow->recuperarIntegracaoCobranca(5, $compraVaga['cobranca_id']);
 conferir($limiteAnterior + 1, $limites->limite(5));
 conferir(['disponivel'=>1000, 'reservado'=>0], $s->saldo(5));
 echo "OK: recarga avulsa e vaga via Pix, valor mínimo, reenvio de formulário e conciliação.\n";
+
+$limiteAntesDasVagas = $limites->limite(5);
+$variasVagas = $workflow->criarCobrancaPrePago(5, 10, 'vaga', 'lote-de-vagas', 0, 3);
+conferir(75.0, $gateway->payloads['pay_12']['value']);
+conferir($limiteAntesDasVagas, $limites->limite(5));
+rejeitar(fn () => $workflow->criarCobrancaPrePago(5, 10, 'vaga', 'lote-de-vagas', 0, 2));
+rejeitar(fn () => $workflow->criarCobrancaPrePago(5, 10, 'vaga', 'quantidade-zero', 0, 0));
+$confirmar('pay_12', 'PAYMENT_RECEIVED', ['status' => 'RECEIVED']);
+$confirmar('pay_12', 'PAYMENT_CONFIRMED', ['status' => 'CONFIRMED']);
+conferir($limiteAntesDasVagas + 3, $limites->limite(5));
+$consultaVagas = $db->prepare('SELECT PPV_ID, PPV_Ordem FROM pre_pago_vagas WHERE COB_ID = ? ORDER BY PPV_Ordem');
+$consultaVagas->execute([$variasVagas['cobranca_id']]);
+$vagasCompradas = $consultaVagas->fetchAll(PDO::FETCH_ASSOC);
+conferir([1,2,3], array_map('intval', array_column($vagasCompradas, 'PPV_Ordem')));
+$vagaParaDevolver = (int) $vagasCompradas[0]['PPV_ID'];
+$devolucoesVaga->aprovar(5, $vagaParaDevolver, 1);
+rejeitar(fn () => $devolucoesVaga->confirmar(5, $vagaParaDevolver, 1, 7500, 'devolucao-vaga-multipla'));
+$devolucoesVaga->confirmar(5, $vagaParaDevolver, 1, 2500, 'devolucao-vaga-multipla');
+conferir($limiteAntesDasVagas + 2, $limites->limite(5));
+conferir(['disponivel'=>1000, 'reservado'=>0], $s->saldo(5));
+echo "OK: várias vagas em um Pix, liberação única e devolução por valor unitário.\n";

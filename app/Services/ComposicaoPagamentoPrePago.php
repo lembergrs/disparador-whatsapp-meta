@@ -6,6 +6,8 @@ use DomainException;
 
 final class ComposicaoPagamentoPrePago
 {
+    public const MAX_VAGAS_POR_COMPRA = 1000;
+
     public static function ativacao(array $plano, int $recargaCentavos = 0): array
     {
         if ($recargaCentavos !== 0) {
@@ -22,9 +24,9 @@ final class ComposicaoPagamentoPrePago
         return self::compor(0, $centavos, 0);
     }
 
-    public static function vagaAdicional(array $plano): array
+    public static function vagaAdicional(array $plano, int $quantidade = 1): array
     {
-        return self::compor(0, 0, PlanoPrePagoConfigService::parametros($plano)['usuario_adicional']);
+        return self::compor(0, 0, PlanoPrePagoConfigService::parametros($plano)['usuario_adicional'], $quantidade);
     }
 
     public static function persistida(array $pagamento): array
@@ -32,7 +34,8 @@ final class ComposicaoPagamentoPrePago
         $composicao = self::compor(
             (int) $pagamento['PPP_AtivacaoCentavos'],
             (int) $pagamento['PPP_RecargaCentavos'],
-            (int) $pagamento['PPP_VagaCentavos']
+            (int) $pagamento['PPP_VagaCentavos'],
+            (int) ($pagamento['PPP_QuantidadeVagas'] ?? 1)
         );
         $composicao['discriminacao'] = $pagamento['PPP_Discriminacao'];
 
@@ -56,17 +59,23 @@ final class ComposicaoPagamentoPrePago
         }
     }
 
-    private static function compor(int $ativacao, int $recarga, int $vaga): array
+    private static function compor(int $ativacao, int $recarga, int $vaga, int $quantidade = 1): array
     {
-        if ($ativacao < 0 || $recarga < 0 || $vaga < 0
-            || $recarga > PHP_INT_MAX - $ativacao || $vaga > PHP_INT_MAX - $ativacao - $recarga) {
+        if ($quantidade < 1 || $quantidade > self::MAX_VAGAS_POR_COMPRA) {
+            throw new DomainException('Informe de 1 a ' . self::MAX_VAGAS_POR_COMPRA . ' vagas por compra.');
+        }
+        if ($ativacao < 0 || $recarga < 0 || $vaga < 0 || $recarga > PHP_INT_MAX - $ativacao
+            || $vaga > intdiv(PHP_INT_MAX - $ativacao - $recarga, $quantidade)) {
             throw new DomainException('Valor total do pagamento excede o limite.');
         }
 
+        $totalVagas = $vaga * $quantidade;
+        $rotuloVagas = $quantidade === 1 ? 'Vaga adicional de usuário'
+            : $quantidade . ' vagas adicionais de usuário';
         $itens = array_filter([
             'Ativação do Plano Pré-Pago' => $ativacao,
             'Recarga de créditos' => $recarga,
-            'Vaga adicional de usuário' => $vaga,
+            $rotuloVagas => $totalVagas,
         ]);
         $descricao = [];
         foreach ($itens as $rotulo => $centavos) {
@@ -77,7 +86,8 @@ final class ComposicaoPagamentoPrePago
             'ativacao_centavos' => $ativacao,
             'recarga_centavos' => $recarga,
             'vaga_centavos' => $vaga,
-            'total_centavos' => $ativacao + $recarga + $vaga,
+            'quantidade_vagas' => $quantidade,
+            'total_centavos' => $ativacao + $recarga + $totalVagas,
             'discriminacao' => implode(' + ', $descricao),
         ];
     }
