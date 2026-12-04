@@ -6,7 +6,7 @@ use Core\Controller;
 use Core\Auth;
 use Core\Session;
 use Models\Usuario;
-use Models\Cliente;
+use Services\LimiteUsuariosPlanoService;
 
 class UsuarioController extends Controller
 {
@@ -23,11 +23,9 @@ class UsuarioController extends Controller
     {
         $usuarioLogado = Auth::usuario();
         $clienteId = $this->clienteIdPermitido();
-        $clienteModel = new Cliente();
-        $cliente = $clienteModel->buscarComPlano($clienteId);
         $usuarios = $this->usuarioModel->listarPorCliente($clienteId);
         $ativos = $this->usuarioModel->contarAtivosPorCliente($clienteId);
-        $limite = (int) ($cliente['PLA_LimiteUsuarios'] ?? 0);
+        $limite = (new LimiteUsuariosPlanoService())->limite($clienteId);
 
         $this->view('usuarios/index', [
             'titulo' => 'Usuários',
@@ -86,17 +84,13 @@ class UsuarioController extends Controller
             $this->redirect('usuario');
         }
 
-        $clienteModel = new Cliente();
-        $cliente = $clienteModel->buscarComPlano($clienteId);
-        $limite = (int) ($cliente['PLA_LimiteUsuarios'] ?? 0);
-        $ativos = $this->usuarioModel->contarAtivosPorCliente($clienteId);
-
-        if($limite > 0 && $ativos >= $limite){
-            Session::flash('error', 'Você atingiu o limite de usuários do seu plano. Faça upgrade para adicionar mais usuários.');
+        try {
+            (new LimiteUsuariosPlanoService())->ocupar($clienteId, $this->usuarioModel,
+                fn () => $this->usuarioModel->criarClienteUsuario($clienteId, $nome, $email, $senha));
+        } catch (\DomainException $e) {
+            Session::flash('error', $e->getMessage());
             $this->redirect('usuario');
         }
-
-        $this->usuarioModel->criarClienteUsuario($clienteId, $nome, $email, $senha);
         Session::flash('success', 'Usuário criado.');
         $this->redirect('usuario');
     }
@@ -144,22 +138,20 @@ class UsuarioController extends Controller
 
         $clienteId = $this->clienteIdPermitido();
         $id = (int) ($_GET['id'] ?? 0);
-        $clienteModel = new Cliente();
-        $cliente = $clienteModel->buscarComPlano($clienteId);
-        $limite = (int) ($cliente['PLA_LimiteUsuarios'] ?? 0);
-        $ativos = $this->usuarioModel->contarAtivosPorCliente($clienteId);
-
-        if($limite > 0 && $ativos >= $limite){
-            Session::flash('error', 'Você atingiu o limite de usuários do seu plano. Faça upgrade para adicionar mais usuários.');
-            $this->redirect('usuario');
-        }
-
-        if(!$this->usuarioModel->buscarPorCliente($id, $clienteId)){
+        $usuario = $this->usuarioModel->buscarPorCliente($id, $clienteId);
+        if (!$usuario) {
             Session::flash('error', 'Usuário não encontrado.');
             $this->redirect('usuario');
         }
 
-        $this->usuarioModel->atualizarStatus($id, $clienteId, 'S');
+        if ($usuario['USU_Ativo'] !== 'S') {
+            try {
+                (new LimiteUsuariosPlanoService())->reativar($clienteId, $id, $this->usuarioModel);
+            } catch (\DomainException $e) {
+                Session::flash('error', $e->getMessage());
+                $this->redirect('usuario');
+            }
+        }
         Session::flash('success', 'Usuário ativado.');
         $this->redirect('usuario');
     }

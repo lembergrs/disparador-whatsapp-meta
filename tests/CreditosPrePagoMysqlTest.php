@@ -183,3 +183,34 @@ conferir('pago', $confirmar('pay_3', 'PAYMENT_RECEIVED', ['status' => 'RECEIVED'
 conferir(1, (int) $db->query('SELECT COUNT(*) FROM pre_pago_vagas WHERE CLI_ID = 3 AND PPV_PrimeiraOcupacaoEm IS NULL')->fetchColumn());
 conferir(['disponivel'=>2351, 'reservado'=>0], $s->saldo(3));
 echo "OK: Pix pré-pago, composição, titularidade, cobrança vencida, ativação, recarga e vaga.\n";
+
+$db->exec("CREATE TABLE usuarios (
+    USU_ID INT AUTO_INCREMENT PRIMARY KEY, CLI_ID INT, USU_Nome VARCHAR(80), USU_Email VARCHAR(80),
+    USU_Senha VARCHAR(255), USU_Nivel VARCHAR(30), USU_Ativo CHAR(1)
+) ENGINE=InnoDB");
+$usuarios = new Models\Usuario();
+$limites = new Services\LimiteUsuariosPlanoService();
+conferir(3, $limites->limite(3));
+$criarUsuario = fn (int $n) => $limites->ocupar(3, $usuarios,
+    fn () => $usuarios->criarClienteUsuario(3, 'Teste ' . $n, "usuario{$n}@example.test", 'senha-de-teste'));
+$criarUsuario(1);
+$criarUsuario(2);
+conferir(null, $db->query('SELECT PPV_PrimeiraOcupacaoEm FROM pre_pago_vagas WHERE CLI_ID = 3')->fetchColumn());
+$criarUsuario(3);
+$dataOcupacao = $db->query('SELECT PPV_PrimeiraOcupacaoEm FROM pre_pago_vagas WHERE CLI_ID = 3')->fetchColumn();
+conferir(true, is_string($dataOcupacao) && $dataOcupacao !== '');
+rejeitar(fn () => $criarUsuario(4));
+$usuarios->atualizarStatus(3, 3, 'N');
+$limites->reativar(3, 3, $usuarios);
+$limites->reativar(3, 3, $usuarios);
+conferir(3, $usuarios->contarAtivosPorCliente(3));
+conferir($dataOcupacao, $db->query('SELECT PPV_PrimeiraOcupacaoEm FROM pre_pago_vagas WHERE CLI_ID = 3')->fetchColumn());
+
+$workflow->criarCobrancaPrePago(3, 10, 'vaga', 'segunda-vaga-3');
+$confirmar('pay_4', 'PAYMENT_RECEIVED', ['status' => 'RECEIVED']);
+$usuarios->criarClienteUsuario(3, 'Reativação', 'reativacao@example.test', 'senha-de-teste');
+$usuarios->atualizarStatus(4, 3, 'N');
+$limites->reativar(3, 4, $usuarios);
+conferir(4, $usuarios->contarAtivosPorCliente(3));
+conferir(2, (int) $db->query('SELECT COUNT(*) FROM pre_pago_vagas WHERE CLI_ID = 3 AND PPV_PrimeiraOcupacaoEm IS NOT NULL')->fetchColumn());
+echo "OK: limite de usuários, primeira ocupação e reativação em vaga adicional.\n";
