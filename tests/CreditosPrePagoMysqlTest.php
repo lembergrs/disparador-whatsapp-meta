@@ -69,6 +69,15 @@ spl_autoload_register(static function (string $classe): void {
         require_once $arquivo;
     }
 });
+$reservasIndicacao = new Models\IndicacaoCreditoReserva($db);
+$chaveIndicacao = hash('sha256', 'indicacao_reserva:cobranca:98');
+$consultarLockIndicacao = $db->prepare('SELECT IS_USED_LOCK(?)');
+conferir(true, $reservasIndicacao->adquirirLockReferencia('cobranca', '98', 0));
+$consultarLockIndicacao->execute([$chaveIndicacao]);
+conferir((int) $db->query('SELECT CONNECTION_ID()')->fetchColumn(), (int) $consultarLockIndicacao->fetchColumn());
+$reservasIndicacao->liberarLockReferencia('cobranca', '98');
+$consultarLockIndicacao->execute([$chaveIndicacao]);
+conferir(null, $consultarLockIndicacao->fetchColumn());
 $instancia = new ReflectionProperty(Core\Database::class, 'instance');
 $instancia->setValue(null, $db);
 $db->exec("ALTER TABLE planos ADD PLA_Nome VARCHAR(60), ADD PLA_Ativo CHAR(1), ADD PLA_Publico CHAR(1), ADD PLA_LimiteNumeros INT, ADD PLA_LimiteUsuarios INT");
