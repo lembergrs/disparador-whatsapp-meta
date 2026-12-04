@@ -15,8 +15,13 @@ class IndicacaoCreditoReserva
     public function listarPorCredito($creditoId,$lock=false){$s=$this->db->prepare('SELECT * FROM indicacao_credito_reservas WHERE ICR_ID=? ORDER BY ICRR_ID'.$this->forUpdate($lock));$s->execute([(int)$creditoId]);return $s->fetchAll(PDO::FETCH_ASSOC);}
     public function transicionar($id,$anterior,$novo){$campos=['utilizada'=>'ICRR_UtilizadoEm','liberada'=>'ICRR_LiberadoEm','cancelada'=>'ICRR_CanceladoEm'];$extra=isset($campos[$novo])?",{$campos[$novo]}=CURRENT_TIMESTAMP":'';$s=$this->db->prepare("UPDATE indicacao_credito_reservas SET ICRR_Status=?{$extra} WHERE ICRR_ID=? AND ICRR_Status=?");$s->execute([$novo,(int)$id,$anterior]);return $s->rowCount()===1;}
     public function restabelecer($id){$s=$this->db->prepare("UPDATE indicacao_credito_reservas SET ICRR_Status='reservada',ICRR_LiberadoEm=NULL WHERE ICRR_ID=? AND ICRR_Status='liberada'");$s->execute([(int)$id]);return $s->rowCount()===1;}
-    public function adquirirLockReferencia($tipo,$id,$timeout=10){if($this->driver()!=='mysql')return true;$chave='indicacao_reserva:'.hash('sha256',$tipo.':'.$id);$s=$this->db->prepare('SELECT GET_LOCK(?,?)');$s->execute([$chave,max(0,(int)$timeout)]);return (int)$s->fetchColumn()===1;}
-    public function liberarLockReferencia($tipo,$id){if($this->driver()!=='mysql')return;$chave='indicacao_reserva:'.hash('sha256',$tipo.':'.$id);$s=$this->db->prepare('SELECT RELEASE_LOCK(?)');$s->execute([$chave]);}
+    public function adquirirLockReferencia($tipo,$id,$timeout=10){if($this->driver()!=='mysql')return true;$chave=$this->chaveLockReferencia($tipo,$id);$s=$this->db->prepare('SELECT GET_LOCK(?,?)');$s->execute([$chave,max(0,(int)$timeout)]);return (int)$s->fetchColumn()===1;}
+    public function liberarLockReferencia($tipo,$id){if($this->driver()!=='mysql')return;$chave=$this->chaveLockReferencia($tipo,$id);$s=$this->db->prepare('SELECT RELEASE_LOCK(?)');$s->execute([$chave]);}
+    private function chaveLockReferencia($tipo, $id): string
+    {
+        // O MySQL aceita até 64 caracteres em GET_LOCK.
+        return hash('sha256', 'indicacao_reserva:' . $tipo . ':' . $id);
+    }
     private function forUpdate($lock){return $lock&&$this->driver()==='mysql'?' FOR UPDATE':'';}
     private function driver(){return $this->db->getAttribute(PDO::ATTR_DRIVER_NAME);}
 }

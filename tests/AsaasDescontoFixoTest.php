@@ -60,6 +60,11 @@ $asaas->criarCobranca($cliente, $centavos, 'cobranca_10_tentativa_2');
 adfAssert($asaas->requests[0]['payload']['value']===100.03&&$asaas->requests[0]['payload']['discount']['value']===15.01, 'preserva centavos exatos na fronteira');
 adfAssert($asaas->requests[0]['payload']['value']===$asaas->requests[1]['payload']['value']&&$asaas->requests[0]['payload']['discount']===$asaas->requests[1]['payload']['discount'], 'retry repete nominal e desconto congelados');
 
+$asaas = new AsaasDescontoFixoSpy();
+$asaas->criarCobranca($cliente, adfCobranca(['COB_Valor' => '65.00', 'COB_CreditoPrePagoCentavos' => 2000]));
+$payloadComCredito = $asaas->requests[0]['payload'];
+adfAssert($payloadComCredito['value'] === 65.0 && !isset($payloadComCredito['discount']), 'Asaas cobra apenas a diferença após créditos e descontos');
+
 $asaasFonte = file_get_contents(__DIR__ . '/../app/Services/AsaasService.php');
 $financeiroFonte = file_get_contents(__DIR__ . '/../app/Services/FinanceiroWorkflowService.php');
 foreach([$asaasFonte,$financeiroFonte] as $fonte){

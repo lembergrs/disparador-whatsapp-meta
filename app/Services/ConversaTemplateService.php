@@ -81,7 +81,7 @@ class ConversaTemplateService
         $this->validarVariaveisObrigatorias($template, $variaveis);
 
         $meta = new MetaService($metaId, (int) $conta['CLI_ID']);
-        $response = $meta->enviarTemplate($telefone, $template, $variaveis);
+        $response = $meta->pelaCentralDeConversas()->enviarTemplate($telefone, $template, $variaveis);
         $messageId = $response['messages'][0]['id'] ?? ($response['response']['messages'][0]['id'] ?? null);
 
         if(!$messageId){

@@ -65,6 +65,207 @@ $situacaoObrigacao = (string) ($situacaoFinanceira['situacao'] ?? 'regular');
 
 ?>
 
+<?php if (isset($saldoPrePago)) { ?>
+    <div class="card">
+        <div class="card-body d-flex justify-content-between align-items-center flex-wrap">
+            <div>
+                <strong>Saldo pré-pago disponível</strong>
+                <div>R$ <?= \Services\ComposicaoPagamentoPrePago::valorDecimal($saldoPrePago['disponivel'], ','); ?></div>
+            </div>
+            <a class="btn btn-outline-primary" href="<?= BASE_URL; ?>/index.php?url=financeiro/extratoPrePago">Ver extrato</a>
+        </div>
+    </div>
+<?php } ?>
+
+<?php if (!empty($comprasPrePago) && !\Core\Auth::isImpersonating()) {
+    $valorCompra = \Services\ComposicaoPagamentoPrePago::class;
+?>
+    <div class="card">
+        <div class="card-body">
+            <div class="row">
+                <div class="col-md-6 d-flex mb-3 mb-md-0">
+                    <form class="border rounded p-3 w-100 d-flex flex-column" method="post"
+                        action="<?= BASE_URL; ?>/index.php?url=financeiro/comprarPrePago">
+                        <?= \Core\Csrf::input(); ?>
+                        <input type="hidden" name="tipo" value="recarga">
+                        <input type="hidden" name="chave" value="<?= bin2hex(random_bytes(16)); ?>">
+                        <h3 class="h5">Recarregar saldo</h3>
+                        <p class="text-muted mb-3">Recarga mínima de R$ <?= $valorCompra::valorDecimal($comprasPrePago['recarga_minima'], ','); ?>.</p>
+                        <div class="form-group">
+                            <label for="valor-recarga-pre-pago">Valor da recarga (R$)</label>
+                            <input class="form-control" id="valor-recarga-pre-pago" name="recarga" type="number"
+                                min="<?= $valorCompra::valorDecimal($comprasPrePago['recarga_minima']); ?>"
+                                max="99999999.99" step="0.01" required>
+                        </div>
+                        <button class="btn btn-primary align-self-start mt-auto" type="submit">Gerar Pix de recarga</button>
+                    </form>
+                </div>
+                <div class="col-md-6 d-flex">
+                    <form class="border rounded p-3 w-100 d-flex flex-column" id="comprar-vaga-pre-pago" method="post"
+                        action="<?= BASE_URL; ?>/index.php?url=financeiro/comprarPrePago">
+                        <?= \Core\Csrf::input(); ?>
+                        <input type="hidden" name="tipo" value="vaga">
+                        <input type="hidden" name="chave" value="<?= bin2hex(random_bytes(16)); ?>">
+                        <h3 class="h5">Comprar vagas adicionais</h3>
+                        <p class="text-muted mb-3">R$ <?= $valorCompra::valorDecimal($comprasPrePago['usuario_adicional'], ','); ?> por vaga, em pagamento único.</p>
+                        <div class="form-row align-items-end mb-3">
+                            <div class="col-6">
+                                <label for="quantidade-vagas-pre-pago">Quantidade</label>
+                                <input class="form-control" id="quantidade-vagas-pre-pago" name="quantidade_vagas" type="number"
+                                    min="1" max="<?= $valorCompra::MAX_VAGAS_POR_COMPRA; ?>" step="1" value="1" required
+                                    data-valor-unitario="<?= (int) $comprasPrePago['usuario_adicional']; ?>">
+                            </div>
+                            <div class="col-6">
+                                <span class="d-block mb-1 text-muted">Total</span>
+                                <output class="d-block mb-2 font-weight-bold" id="total-vagas-pre-pago"
+                                    for="quantidade-vagas-pre-pago" aria-live="polite">R$ <?= $valorCompra::valorDecimal($comprasPrePago['usuario_adicional'], ','); ?></output>
+                            </div>
+                        </div>
+                        <button class="btn btn-primary align-self-start mt-auto" type="submit">Gerar Pix das vagas</button>
+                    </form>
+                </div>
+            </div>
+        </div>
+        <script>
+            (() => {
+                const quantidade = document.getElementById('quantidade-vagas-pre-pago');
+                const total = document.getElementById('total-vagas-pre-pago');
+                const moeda = new Intl.NumberFormat('pt-BR', {style: 'currency', currency: 'BRL'});
+                quantidade.addEventListener('input', () => {
+                    total.textContent = quantidade.validity.valid
+                        ? moeda.format(quantidade.valueAsNumber * Number(quantidade.dataset.valorUnitario) / 100)
+                        : '—';
+                });
+            })();
+        </script>
+        <?php if (!empty($pixPrePagoAbertos)) { ?>
+            <div class="list-group list-group-flush">
+                <?php foreach ($pixPrePagoAbertos as $pixAberto) {
+                    $linkPix = linkPagamentoValidoFinanceiro($pixAberto['COB_LinkPagamento'] ?? '');
+                ?>
+                    <div class="list-group-item">
+                        <p class="mb-2"><?= htmlspecialchars($pixAberto['PPP_Discriminacao'], ENT_QUOTES, 'UTF-8'); ?></p>
+                        <?php if ($linkPix) { ?>
+                            <a class="btn btn-primary btn-sm mr-2" target="_blank" rel="noopener noreferrer"
+                                href="<?= htmlspecialchars($pixAberto['COB_LinkPagamento'], ENT_QUOTES, 'UTF-8'); ?>">Abrir Pix</a>
+                        <?php } ?>
+                        <form class="d-inline-block" method="post" action="<?= BASE_URL; ?>/index.php?url=financeiro/recuperarCobranca">
+                            <?= \Core\Csrf::input(); ?>
+                            <input type="hidden" name="cobranca_id" value="<?= (int) $pixAberto['COB_ID']; ?>">
+                            <button class="btn btn-outline-primary btn-sm" type="submit">Verificar pagamento ou recuperar Pix</button>
+                        </form>
+                        <?php if (!empty($pixAberto['COB_PixCopiaCola']) && !$linkPix) { ?>
+                            <label class="d-block mt-2 mb-0">Pix Copia e Cola
+                                <input class="form-control" readonly value="<?= htmlspecialchars($pixAberto['COB_PixCopiaCola'], ENT_QUOTES, 'UTF-8'); ?>">
+                            </label>
+                        <?php } ?>
+                    </div>
+                <?php } ?>
+            </div>
+        <?php } ?>
+    </div>
+<?php } ?>
+
+<?php if (!empty($planosMigracao)) { ?>
+    <div class="card">
+        <div class="card-header"><h3 class="card-title">Migrar para um plano mensal</h3></div>
+        <div class="card-body">
+            <p>Seu saldo disponível será descontado das mensalidades após os descontos do sistema, até zerar. O saldo não será devolvido em dinheiro na migração.</p>
+            <form method="post" action="<?= BASE_URL; ?>/index.php?url=financeiro/migrarPrePago">
+                <?= \Core\Csrf::input(); ?>
+                <div class="form-group">
+                    <label for="plano-migracao-pre-pago">Plano de destino</label>
+                    <select class="form-control" id="plano-migracao-pre-pago" name="plano" required>
+                        <option value="">Selecione</option>
+                        <?php foreach ($planosMigracao as $destino) { ?>
+                            <option value="<?= (int) $destino['PLA_ID']; ?>">
+                                <?= htmlspecialchars($destino['PLA_Nome'], ENT_QUOTES, 'UTF-8'); ?>
+                                · R$ <?= number_format(valorPlanoCicloFinanceiro($destino, 'mensal'), 2, ',', '.'); ?> por mês
+                            </option>
+                        <?php } ?>
+                    </select>
+                </div>
+                <div class="form-check mb-3">
+                    <input class="form-check-input" type="checkbox" id="confirmar-migracao-pre-pago"
+                        name="confirmar_migracao" value="1" required>
+                    <label class="form-check-label" for="confirmar-migracao-pre-pago">
+                        Confirmo a mudança para o plano mensal e o uso do saldo nas próximas cobranças.
+                    </label>
+                </div>
+                <button type="submit" class="btn btn-primary">Confirmar migração</button>
+            </form>
+        </div>
+    </div>
+<?php } ?>
+
+<?php if (!empty($prePagoAtivo)) { ?>
+    <div class="card">
+        <div class="card-header"><h3 class="card-title">Cancelar plano pré-pago</h3></div>
+        <div class="card-body">
+            <p>O cancelamento bloqueia novos envios. O saldo disponível será apurado para devolução após a conciliação de envios e cobranças em aberto.</p>
+            <form method="post" action="<?= BASE_URL; ?>/index.php?url=financeiro/solicitarCancelamentoPrePago">
+                <?= \Core\Csrf::input(); ?>
+                <div class="form-check mb-3">
+                    <input class="form-check-input" type="checkbox" id="confirmar-cancelamento-pre-pago"
+                        name="confirmar_cancelamento" value="1" required>
+                    <label class="form-check-label" for="confirmar-cancelamento-pre-pago">Confirmo a solicitação de cancelamento.</label>
+                </div>
+                <button type="submit" class="btn btn-outline-danger">Solicitar cancelamento</button>
+            </form>
+        </div>
+    </div>
+<?php } ?>
+
+<?php if (!empty($ativacaoPrePago)) { ?>
+    <div class="card">
+        <div class="card-header"><h3 class="card-title">Pix de ativação do pré-pago</h3></div>
+        <div class="card-body">
+            <p><?= htmlspecialchars($ativacaoPrePago['PPP_Discriminacao'], ENT_QUOTES, 'UTF-8'); ?></p>
+            <?php $temLinkPix = linkPagamentoValidoFinanceiro($ativacaoPrePago['COB_LinkPagamento'] ?? ''); ?>
+            <div class="d-flex flex-wrap align-items-center">
+                <?php if ($temLinkPix) { ?>
+                    <a class="btn btn-primary mr-2" target="_blank" rel="noopener noreferrer"
+                        href="<?= htmlspecialchars($ativacaoPrePago['COB_LinkPagamento'], ENT_QUOTES, 'UTF-8'); ?>">Abrir Pix</a>
+                <?php } ?>
+                <form method="post" action="<?= BASE_URL; ?>/index.php?url=financeiro/recuperarCobranca">
+                    <?= \Core\Csrf::input(); ?>
+                    <input type="hidden" name="cobranca_id" value="<?= (int) $ativacaoPrePago['COB_ID']; ?>">
+                    <button type="submit" class="btn btn-outline-primary">
+                        <?= $temLinkPix ? 'Verificar pagamento' : 'Recuperar Pix'; ?>
+                    </button>
+                </form>
+            </div>
+        </div>
+    </div>
+<?php } ?>
+
+<?php foreach (($ofertasPrePago ?? []) as $oferta) {
+    $idPrePago = (int) $oferta['PLA_ID'];
+    $parametros = $oferta['parametros'];
+    $valorPrePago = \Services\ComposicaoPagamentoPrePago::class;
+?>
+    <div class="card">
+        <div class="card-header"><h3 class="card-title"><?= htmlspecialchars($oferta['PLA_Nome'], ENT_QUOTES, 'UTF-8'); ?></h3></div>
+        <div class="card-body">
+            <p>Ativação por Pix de R$ <?= $valorPrePago::valorDecimal($parametros['ativacao'], ','); ?>.
+                R$ <?= $valorPrePago::valorDecimal($parametros['disparo'], ','); ?> por tentativa de envio. Sem mensalidade.</p>
+            <form method="post" action="<?= BASE_URL; ?>/index.php?url=financeiro/contratarPrePago">
+                <?= \Core\Csrf::input(); ?>
+                <input type="hidden" name="plano" value="<?= $idPrePago; ?>">
+                <div class="form-group">
+                    <label for="recarga-inicial-<?= $idPrePago; ?>">Recarga inicial opcional (R$)</label>
+                    <input class="form-control" type="number" name="recarga" id="recarga-inicial-<?= $idPrePago; ?>"
+                        min="0" max="99999999.99" step="0.01" aria-describedby="recarga-minima-<?= $idPrePago; ?>">
+                    <small id="recarga-minima-<?= $idPrePago; ?>" class="form-text text-muted">
+                        Se incluir créditos, a recarga mínima é R$ <?= $valorPrePago::valorDecimal($parametros['recarga_minima'], ','); ?>.
+                    </small>
+                </div>
+                <button type="submit" class="btn btn-primary">Gerar Pix de ativação</button>
+            </form>
+        </div>
+    </div>
+<?php } ?>
+
 <?php if($avaliacao['ativo']){ ?>
 
     <div class="alert alert-info">
@@ -108,6 +309,13 @@ $situacaoObrigacao = (string) ($situacaoFinanceira['situacao'] ?? 'regular');
             <div class="col-md-3 mb-2">
                 <?php if($linkObrigacaoValido){ ?>
                     <button type="button" class="btn btn-success btn-block btn-pagar-agora" data-link-pagamento="<?= htmlspecialchars($linkObrigacao, ENT_QUOTES, 'UTF-8'); ?>">Pagar agora</button>
+                    <?php if ((int) ($cobranca['COB_CreditoPrePagoCentavos'] ?? 0) > 0) { ?>
+                        <form class="mt-2" method="post" action="<?= BASE_URL; ?>/index.php?url=financeiro/recuperarCobranca">
+                            <?= \Core\Csrf::input(); ?>
+                            <input type="hidden" name="cobranca_id" value="<?= (int) $cobranca['COB_ID']; ?>">
+                            <button type="submit" class="btn btn-outline-primary btn-block">Verificar pagamento</button>
+                        </form>
+                    <?php } ?>
                 <?php }else{ ?>
                     <form method="post" action="<?= BASE_URL; ?>/index.php?url=financeiro/recuperarCobranca">
                         <?= \Core\Csrf::input(); ?>
@@ -126,10 +334,25 @@ $situacaoObrigacao = (string) ($situacaoFinanceira['situacao'] ?? 'regular');
 
 <div class="card mb-3">
     <div class="card-header">
-        <h3 class="card-title">Minha Assinatura</h3>
+        <h3 class="card-title"><?= !empty($emPrePago) ? 'Meu Plano Pré-Pago' : 'Minha Assinatura'; ?></h3>
     </div>
     <div class="card-body">
-        <?php if(!empty($assinaturaAtual)){ ?>
+        <?php if (!empty($emPrePago)) { ?>
+            <div class="row">
+                <div class="col-md-4">
+                    <small class="text-muted d-block">Plano contratado</small>
+                    <strong><?= htmlspecialchars($nomePlanoAtual ?? '', ENT_QUOTES, 'UTF-8'); ?></strong>
+                </div>
+                <div class="col-md-4">
+                    <small class="text-muted d-block">Status</small>
+                    <strong><?= !empty($prePagoAtivo) ? 'Ativo' : 'Sem acesso para envio'; ?></strong>
+                </div>
+                <div class="col-md-4">
+                    <small class="text-muted d-block">Cobrança</small>
+                    <strong>Sem mensalidade</strong>
+                </div>
+            </div>
+        <?php } elseif(!empty($assinaturaAtual)){ ?>
             <div class="row">
                 <div class="col-md-2"><small class="text-muted d-block">Plano contratado</small><strong><?= htmlspecialchars($assinaturaAtual['PLA_Nome']); ?></strong></div>
                 <div class="col-md-2"><small class="text-muted d-block">Ciclo</small><strong><?= htmlspecialchars($assinaturaAtual['ASS_Ciclo']); ?></strong></div>
@@ -340,6 +563,7 @@ $situacaoObrigacao = (string) ($situacaoFinanceira['situacao'] ?? 'regular');
 }
 </style>
 
+<?php if (empty($emPrePago) && empty($ativacaoPrePago)) { ?>
 <div class="card" id="cardPlanosFinanceiro" <?= $assinaturaAtiva ? 'style="display:none;"' : ''; ?>>
 
     <div class="card-header d-flex align-items-center justify-content-between">
@@ -530,6 +754,8 @@ $situacaoObrigacao = (string) ($situacaoFinanceira['situacao'] ?? 'regular');
     </div>
 
 </div>
+
+<?php } ?>
 
 <script>
 document.addEventListener('DOMContentLoaded', function(){

@@ -593,7 +593,7 @@ class DisparoController extends Controller
         foreach($numerosLimpos as $numero){
 
             $response =
-                $meta->enviarTemplate(
+                $meta->peloEnvioDireto()->enviarTemplate(
 
                     $numero,
 
@@ -614,19 +614,21 @@ class DisparoController extends Controller
 
                 $status = 'aguardando_confirmacao';
 
-                $consumo =
-                    new ConsumoMensal();
+                if (empty($response['pre_pago'])) {
+                    $consumo =
+                        new ConsumoMensal();
 
-                $consumo->registrarMensagem(
-                    $clienteId
-                );
+                    $consumo->registrarMensagem(
+                        $clienteId
+                    );
 
-                $controlePlano =
-                    new ControlePlanoService();
+                    $controlePlano =
+                        new ControlePlanoService();
 
-                $controlePlano->registrarUso(
-                    $clienteId
-                );
+                    $controlePlano->registrarUso(
+                        $clienteId
+                    );
+                }
 
                 $totalEnviados++;
 
@@ -977,7 +979,7 @@ class DisparoController extends Controller
         );
 
         $response =
-            $meta->enviarTemplate(
+            $meta->peloEnvioDireto()->enviarTemplate(
                 $numero,
                 $template,
                 $variaveisEnvio
@@ -993,15 +995,17 @@ class DisparoController extends Controller
 
             $status = 'aguardando_confirmacao';
 
-            $consumo = $consumo ?: new ConsumoMensal();
-            $consumo->registrarMensagem(
-                $usuario['CLI_ID']
-            );
+            if (empty($response['pre_pago'])) {
+                $consumo = $consumo ?: new ConsumoMensal();
+                $consumo->registrarMensagem(
+                    $usuario['CLI_ID']
+                );
 
-            $controlePlano = $controlePlano ?: new ControlePlanoService();
-            $controlePlano->registrarUso(
-                $usuario['CLI_ID']
-            );
+                $controlePlano = $controlePlano ?: new ControlePlanoService();
+                $controlePlano->registrarUso(
+                    $usuario['CLI_ID']
+                );
+            }
         }
 
         $disparo = $disparo ?: new \Models\Disparo();
@@ -1139,7 +1143,7 @@ class DisparoController extends Controller
                 );
 
             $response =
-                $meta->enviarTemplate(
+                $meta->peloEnvioDireto()->enviarTemplate(
                     $numero,
                     $template,
                     $variaveisEnvio
@@ -1155,19 +1159,21 @@ class DisparoController extends Controller
 
                 $status = 'aguardando_confirmacao';
 
-                $consumo =
-                    new ConsumoMensal();
+                if (empty($response['pre_pago'])) {
+                    $consumo =
+                        new ConsumoMensal();
 
-                $consumo->registrarMensagem(
-                    $clienteId
-                );
+                    $consumo->registrarMensagem(
+                        $clienteId
+                    );
 
-                $controlePlano =
-                    new ControlePlanoService();
+                    $controlePlano =
+                        new ControlePlanoService();
 
-                $controlePlano->registrarUso(
-                    $clienteId
-                );
+                    $controlePlano->registrarUso(
+                        $clienteId
+                    );
+                }
             }
 
             $disparo =

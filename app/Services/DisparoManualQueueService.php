@@ -153,10 +153,12 @@ class DisparoManualQueueService
                         $this->db->beginTransaction();
                         $this->registrarSucesso($item, $variaveis, $retorno);
                         $this->db->commit();
-                        try {
-                            (new MetaBillingConsumptionReversalService($this->db))->reconciliar($resultadoEnvio['message_id']);
-                        } catch (\Throwable $e) {
-                            error_log('Falha na reconciliacao de consumo Meta: '.get_class($e));
+                        if (empty($retorno['pre_pago'])) {
+                            try {
+                                (new MetaBillingConsumptionReversalService($this->db))->reconciliar($resultadoEnvio['message_id']);
+                            } catch (\Throwable $e) {
+                                error_log('Falha na reconciliacao de consumo Meta: '.get_class($e));
+                            }
                         }
                         $resultado['aceitos']++;
                     }catch(Exception $e){
@@ -502,7 +504,7 @@ class DisparoManualQueueService
             $this->metaCache[$metaKey] = new MetaService($item['MTA_ID'], $item['CLI_ID']);
         }
 
-        return $this->metaCache[$metaKey]->enviarTemplate(
+        return $this->metaCache[$metaKey]->peloDisparoManual((int) $item['DMI_ID'])->enviarTemplate(
             $item['DMI_Numero'],
             $item,
             $variaveis,
@@ -563,9 +565,11 @@ class DisparoManualQueueService
             'retorno' => $retorno
         ]);
 
-        if (!$this->consumo->registrarMensagem($item['CLI_ID'])) throw new \RuntimeException('Consumo não registrado.');
-        $this->db->prepare("INSERT INTO consumo_envios_meta (CEV_MessageId, CLI_ID, CEV_AnoMes, CEV_DataConsumo) VALUES (?, ?, ?, NOW())")->execute([$messageId, $item['CLI_ID'], date('Ym')]);
-        $this->controlePlano->registrarUso($item['CLI_ID']);
+        if (empty($retorno['pre_pago'])) {
+            if (!$this->consumo->registrarMensagem($item['CLI_ID'])) throw new \RuntimeException('Consumo não registrado.');
+            $this->db->prepare("INSERT INTO consumo_envios_meta (CEV_MessageId, CLI_ID, CEV_AnoMes, CEV_DataConsumo) VALUES (?, ?, ?, NOW())")->execute([$messageId, $item['CLI_ID'], date('Ym')]);
+            $this->controlePlano->registrarUso($item['CLI_ID']);
+        }
 
         $conversaId = $this->conversaModel->buscarOuCriar(
             $item['CLI_ID'],

@@ -228,7 +228,7 @@ class ConversaController extends Controller
                 );
 
             $response =
-                $meta->enviarTexto(
+                $meta->pelaCentralDeConversas()->enviarTexto(
                     $conversa['CVS_Numero'],
                     $mensagem
                 );
@@ -667,7 +667,7 @@ class ConversaController extends Controller
                 );
 
             $response =
-                $meta->enviarTexto(
+                $meta->pelaCentralDeConversas()->enviarTexto(
                     $conversa['CVS_Numero'],
                     $mensagem
                 );
@@ -801,7 +801,7 @@ class ConversaController extends Controller
             $response = (new MetaService(
                 $conversa['MTA_ID'],
                 $usuario['CLI_ID']
-            ))->enviarMidia(
+            ))->pelaCentralDeConversas()->enviarMidia(
                 $conversa['CVS_Numero'],
                 $tipoMensagem,
                 $media['media_id'],
@@ -885,7 +885,7 @@ class ConversaController extends Controller
                 $this->jsonResponse(['sucesso'=>false, 'erro'=>'A janela de atendimento de 24 horas está fechada.'], 422);
             }
 
-            $response = (new MetaService($conversa['MTA_ID']))->enviarReaction(
+            $response = (new MetaService($conversa['MTA_ID']))->pelaCentralDeConversas()->enviarReaction(
                 $conversa['CVS_Numero'],
                 $metaMessageId,
                 $emoji

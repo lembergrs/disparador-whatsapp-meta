@@ -17,12 +17,16 @@ class Cobranca
 
     public function buscarPendentePorCliente($clienteId)
     {
+        $filtroOrigem = $this->colunaExiste('cobrancas', 'COB_Origem')
+            ? "AND (c.COB_Origem IS NULL OR c.COB_Origem <> 'pre_pago')"
+            : '';
         $sql = $this->db->prepare("
             SELECT c.*, p.PLA_Nome
             FROM cobrancas c
             LEFT JOIN planos p ON p.PLA_ID = c.PLA_ID
             WHERE c.CLI_ID = ?
             AND c.COB_Status = 'pendente'
+            {$filtroOrigem}
             ORDER BY c.COB_ID DESC
             LIMIT 1
         ");
@@ -30,6 +34,15 @@ class Cobranca
         $sql->execute([$clienteId]);
 
         return $sql->fetch(PDO::FETCH_ASSOC);
+    }
+
+    public function possuiPixPrePagoAberto(int $clienteId): bool
+    {
+        $stmt = $this->db->prepare("SELECT 1 FROM cobrancas WHERE CLI_ID = ?
+            AND COB_Origem = 'pre_pago' AND COB_Status IN ('pendente', 'vencido') LIMIT 1");
+        $stmt->execute([$clienteId]);
+
+        return (bool) $stmt->fetchColumn();
     }
 
     public function buscarObrigacaoAbertaPorAssinatura($clienteId, $assinaturaId)
@@ -74,7 +87,8 @@ class Cobranca
             'COB_DescontoInicialCentavos'=>'desconto_inicial_centavos',
             'COB_DescontoIndicacaoCentavos'=>'desconto_indicacao_centavos',
             'COB_AdicionaisCentavos'=>'adicionais_centavos',
-            'COB_Ciclo'=>'ciclo'
+            'COB_Ciclo'=>'ciclo',
+            'COB_CreditoPrePagoCentavos'=>'credito_pre_pago_centavos'
         ];
         $sets = [];
         $params = [':id'=>(int) $id];
@@ -149,13 +163,14 @@ class Cobranca
             ':plano',
             ':valor',
             "'pendente'",
-            "'bolepix'",
+            ':forma',
             ':vencimento'
         ];
         $params = [
             ':cliente' => $dados['cliente'],
             ':plano' => $dados['plano'],
             ':valor' => $dados['valor'],
+            ':forma' => $dados['forma'] ?? 'bolepix',
             ':vencimento' => $dados['vencimento']
         ];
 

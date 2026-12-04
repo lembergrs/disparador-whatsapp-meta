@@ -12,7 +12,12 @@
         <?php } ?>
         <?php if($limiteAtingido){ ?>
             <div class="alert alert-warning">
-                Você atingiu o limite de usuários do seu plano. Faça upgrade para adicionar mais usuários.
+                Você atingiu o limite de usuários do seu plano.
+                <?php if (!empty($podeComprarVaga) && !\Core\Auth::isImpersonating()) { ?>
+                    <a href="<?= BASE_URL; ?>/index.php?url=financeiro#comprar-vaga-pre-pago">Comprar vaga adicional</a>
+                <?php } elseif (empty($emPrePago)) { ?>
+                    Faça upgrade para adicionar mais usuários.
+                <?php } ?>
             </div>
         <?php } ?>
 

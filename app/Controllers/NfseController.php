@@ -58,15 +58,23 @@ class NfseController extends Controller
         }
 
         $vigentes = (new NfseEmissao())->buscarVigentesPorCobrancas($ids);
+        $pagamentos = null;
 
         foreach($cobrancas as $cobranca){
             $clienteId = (int) ($cobranca['CLI_ID'] ?? 0);
             $cobrancaId = (int) ($cobranca['COB_ID'] ?? 0);
-            $valor = (float) ($cobranca['COB_Valor'] ?? 0);
+            $valor = NfseEmissionService::valorPago($cobranca);
             $status = (string) ($cobranca['COB_Status'] ?? '');
 
             if($clienteId <= 0 || $cobrancaId <= 0 || $status !== 'pago' || $valor <= 0 || isset($vigentes[$cobrancaId])){
                 continue;
+            }
+
+            $discriminacao = NfseConfigService::descricaoServico();
+            if (($cobranca['COB_Origem'] ?? '') === \Models\PagamentoPrePago::ORIGEM) {
+                $pagamentos ??= new \Models\PagamentoPrePago();
+                $pagamento = $pagamentos->buscar($cobrancaId);
+                $discriminacao = $pagamento['PPP_Discriminacao'] ?? $discriminacao;
             }
 
             $dataReferencia = $cobranca['COB_DataPagamento']
@@ -79,6 +87,7 @@ class NfseController extends Controller
                 'descricao' => $this->descricaoCobrancaNfse($cobranca, $valor, $dataReferencia),
                 'valor' => $valor,
                 'status' => $status,
+                'discriminacao' => $discriminacao,
                 'data_referencia' => $dataReferencia ? substr((string) $dataReferencia, 0, 10) : null
             ];
         }
@@ -126,7 +135,9 @@ class NfseController extends Controller
             $resultado = (new NfseEmissionService())->emitirManual(
                 (int) ($_POST['cliente_id'] ?? 0),
                 (int) ($_POST['cobranca_id'] ?? 0),
-                Auth::usuario() ?: []
+                Auth::usuario() ?: [],
+                is_string($_POST['discriminacao'] ?? null) ? $_POST['discriminacao'] : null,
+                is_string($_POST['valor_fiscal'] ?? null) ? $_POST['valor_fiscal'] : null
             );
 
             Session::flash(!empty($resultado['sucesso']) ? 'success' : 'error', $resultado['mensagem'] ?? (!empty($resultado['sucesso']) ? 'NFS-e emitida com sucesso.' : 'NFS-e não emitida. Verifique o resultado.'));

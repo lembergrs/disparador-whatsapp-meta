@@ -15,6 +15,15 @@ class DisparoManual
         $this->db = Database::getInstance();
     }
 
+    public function possuiFilaAberta(int $clienteId): bool
+    {
+        $stmt = $this->db->prepare("SELECT 1 FROM disparo_manual_itens WHERE CLI_ID = ?
+            AND DMI_Status IN ('pendente','processando') LIMIT 1");
+        $stmt->execute([$clienteId]);
+
+        return (bool) $stmt->fetchColumn();
+    }
+
     public function criarLote($clienteId, $metaId, $templateId, $total, array $midiaHeader = [])
     {
         $sql = $this->db->prepare("

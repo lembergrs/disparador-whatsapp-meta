@@ -9,6 +9,7 @@ if(!defined('NFSE_DPS_SERIE')) define('NFSE_DPS_SERIE', '900');
 require_once __DIR__ . '/../app/Models/NfseEmissao.php';
 require_once __DIR__ . '/../app/Models/Cliente.php';
 require_once __DIR__ . '/../app/Models/Cobranca.php';
+require_once __DIR__ . '/../app/Models/PagamentoPrePago.php';
 require_once __DIR__ . '/../app/Services/NfseAptidaoFiscalService.php';
 require_once __DIR__ . '/../app/Services/NfseDpsSequenciaService.php';
 require_once __DIR__ . '/../app/Services/NfseConfigService.php';
@@ -47,7 +48,14 @@ class FakeEmissoes extends NfseEmissao {
     public function prepararSnapshotFiscal($nfseId, $codigoTributacao, $descricaoServico){ if(empty($this->row['NFE_CodigoTributacaoNacional'])){ $this->row['NFE_CodigoTributacaoNacional'] = $codigoTributacao; } if(empty($this->row['NFE_DescricaoServicoSnapshot'])){ $this->row['NFE_DescricaoServicoSnapshot'] = $descricaoServico; } return true; }
     public function atribuirNumDps($nfseId, $numDps){ $this->numDps = true; $this->row['NFE_NumDps'] = $numDps; return true; }
     public function buscarPorId($nfseId){ return $this->row; }
-    public function prepararProcessamento($nfseId, $statusAtualEsperado){ return $this->atualizarStatus($nfseId, self::STATUS_PROCESSANDO, [], $statusAtualEsperado); }
+    public function prepararProcessamento($nfseId, $statusAtualEsperado, ?array $snapshotEditado = null){
+        if ($snapshotEditado !== null) {
+            $this->row['NFE_DescricaoServicoSnapshot'] = $snapshotEditado['descricao_servico'];
+            $this->row['NFE_CodigoTributacaoNacional'] = $snapshotEditado['codigo_tributacao_nacional'];
+            $this->row['NFE_ValorFiscal'] = $snapshotEditado['valor_fiscal'] ?? $this->row['NFE_ValorFiscal'];
+        }
+        return $this->atualizarStatus($nfseId, self::STATUS_PROCESSANDO, [], $statusAtualEsperado);
+    }
     public function persistirSucessoEmissao($nfseId, array $resultado){ $this->sucesso = true; $this->row['NFE_Status'] = self::STATUS_EMITIDA; return true; }
     public function persistirErroEmissao($nfseId, array $resultado, $statusAtualEsperado = self::STATUS_PROCESSANDO){ $this->erro = true; $this->row['NFE_Status'] = !empty($resultado['incerto']) ? self::STATUS_RECONCILIACAO_PENDENTE : self::STATUS_ERRO_DEFINITIVO; return true; }
 }
@@ -63,6 +71,29 @@ nfseEmissionServiceAssert($seq->reservas === 1 && $emissoes->numDps === true, 'n
 nfseEmissionServiceAssert($seq->lastArgs === ['11534763000139', 'production', '900'], 'numDPS usa contexto fiscal persistido na emissão production');
 nfseEmissionServiceAssert($client->chamadas === 1, 'API chamada uma vez no sucesso');
 nfseEmissionServiceAssert($emissoes->sucesso === true, 'sucesso persistido');
+
+$emissaoEditada = new FakeEmissoes();
+$emissaoEditada->row['NFE_DescricaoServicoSnapshot'] = 'Descrição anterior';
+$clientEditado = new FakeClient();
+$serviceEditado = new NfseEmissionService($emissaoEditada, $clientes, $cobrancas, $aptidao, new FakeSeq(), $builder, $clientEditado, $mapper);
+$textoEditado = 'Ativação pré-paga e recarga inicial';
+$resEditado = $serviceEditado->emitirManual(1, 2, ['nivel' => 'admin'], $textoEditado, '8,35');
+nfseEmissionServiceAssert($resEditado['emissao']['NFE_ValorFiscal'] === '8.35', 'valor editado fica persistido antes da DPS');
+nfseEmissionServiceAssert($resEditado['sucesso'] && $resEditado['emissao']['NFE_DescricaoServicoSnapshot'] === $textoEditado, 'discriminação editada substitui o rascunho antes da DPS');
+$serviceEditado->emitirManual(1, 2, ['nivel' => 'admin'], 'Nova descrição');
+nfseEmissionServiceAssert($clientEditado->chamadas === 1 && $emissaoEditada->row['NFE_DescricaoServicoSnapshot'] === $textoEditado, 'nova solicitação não altera NFS-e emitida nem duplica o envio');
+
+$emissaoLiquida = new FakeEmissoes();
+$cobrancas->cobranca = $cobranca + ['COB_ProviderPayload' => json_encode([
+    'event' => 'PAYMENT_RECEIVED', 'payment' => ['value' => 7.25, 'originalValue' => 10, 'netValue' => 6.5]
+])];
+$serviceLiquido = new NfseEmissionService($emissaoLiquida, $clientes, $cobrancas, $aptidao, new FakeSeq(), $builder, new FakeClient(), $mapper);
+$resultadoLiquido = $serviceLiquido->emitirManual(1, 2, ['nivel' => 'admin']);
+nfseEmissionServiceAssert($resultadoLiquido['emissao']['NFE_ValorFiscal'] === '7.25', 'usa o valor pago sem deduzir taxas do gateway');
+nfseEmissionServiceAssert(NfseEmissionService::valorPago($cobranca + [
+    'COB_ProviderPayload' => '{"source":"manual","actual_paid_centavos":690}'
+]) === '6.90', 'usa o valor efetivo do pagamento manual');
+$cobrancas->cobranca = $cobranca;
 
 $emissoesConfig = new FakeEmissoes(); $seqConfig = new FakeSeq(); $clientConfig = new FakeClient();
 $serviceConfig = new NfseEmissionService($emissoesConfig, $clientes, $cobrancas, $aptidao, $seqConfig, new FakeBuilderIncompleto(), $clientConfig, $mapper);

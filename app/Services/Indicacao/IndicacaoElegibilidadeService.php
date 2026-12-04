@@ -31,7 +31,7 @@ class IndicacaoElegibilidadeService
     private $scheduler;
     private $relogio;
 
-    public function __construct(PDO $db, Indicacao $indicacoes, IndicacaoCredito $creditos, IndicacaoService $indicacaoService, IndicacaoCreditoService $creditoService, TaskSchedulerService $scheduler, callable $relogio = null)
+    public function __construct(PDO $db, Indicacao $indicacoes, IndicacaoCredito $creditos, IndicacaoService $indicacaoService, IndicacaoCreditoService $creditoService, TaskSchedulerService $scheduler, ?callable $relogio = null)
     {
         $this->db = $db;
         $this->indicacoes = $indicacoes;
