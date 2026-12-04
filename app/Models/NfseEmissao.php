@@ -386,6 +386,10 @@ class NfseEmissao
             $params[':codigo'] = $snapshotEditado['codigo_tributacao_nacional'];
             $params[':descricao'] = $snapshotEditado['descricao_servico'];
             $params[':descricao_legado'] = $snapshotEditado['descricao_servico'];
+            if (isset($snapshotEditado['valor_fiscal'])) {
+                $camposDescricao .= ' NFE_ValorFiscal = :valor_fiscal,';
+                $params[':valor_fiscal'] = $snapshotEditado['valor_fiscal'];
+            }
         }
         $sql = $this->db->prepare("
             UPDATE nfse_emissoes

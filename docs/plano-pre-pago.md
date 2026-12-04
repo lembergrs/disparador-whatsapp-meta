@@ -3,16 +3,16 @@
 ## Regras aprovadas
 - A Partner API fica fora do escopo atual do Plano Pré-Pago. Sua inclusão poderá ser avaliada em uma etapa futura.
 - Modalidade independente da recorrência; taxa única de ativação, sem mensalidade ou fidelidade.
-- Um número e duas vagas de usuário inicialmente; parâmetros comerciais configuráveis.
+- Um número e duas vagas de usuário inicialmente. Usar valores comerciais de teste durante o desenvolvimento.
 - Recarga inicial opcional, podendo integrar o mesmo Pix da ativação com composição discriminada.
 - Apenas Pix para ativação, recargas e vagas adicionais. Não alterar meios de pagamento dos planos recorrentes.
 - Créditos adquiridos acumulativos, sem expiração enquanto cadastro ativo. Sem saldo negativo para novos envios.
 - Trial atual preservado (7 dias ou 200 mensagens); pré-pago disponível na escolha posterior.
 - Vagas adicionais adquiridas por pagamento único, reutilizáveis. Reembolso somente até sete dias do pagamento e se nunca ocupadas, ressalvados direitos legais. Registrar primeira ocupação permanentemente, inclusive reativação.
-- Cobrar tentativa efetiva originada pelo sistema (disparo, campanha, central de conversas), inclusive falha Meta. Não cobrar mensagens externas App/Web, sincronização, recebimento ou confirmação de status. Retentativa automática da mesma operação não duplica débito.
+- Cobrar tentativa efetiva originada pelo sistema (disparo, campanha, central de conversas), inclusive falha Meta. Na Central de Conversas, contabilizar todo envio, incluindo reações, mídia e localização, pelo preço configurado por tentativa. Não cobrar mensagens externas App/Web, sincronização, recebimento ou confirmação de status. Retentativa automática da mesma operação não duplica débito.
 - Cancelamento: bloquear novos envios, resolver operações em trânsito, liberar reservas não utilizadas, apurar saldo adquirido e devolver mediante aprovação administrativa. Preservar histórico.
-- Migração para Básico/Profissional: saldo remanescente abate mensalidades sucessivas até zerar; cobrança externa apenas da diferença.
-- NFS-e por pagamento mediante solicitação, observadas obrigações fiscais; discriminação sugerida pela composição e editável pelo administrador antes da emissão. Persistir texto efetivo e impedir duplicidade.
+- Migração para Básico/Profissional: aplicar os descontos da cobrança e abater o saldo remanescente do valor a pagar em cada mensalidade até zerar. Cobrar externamente apenas a diferença. A migração não gera devolução em dinheiro.
+- NFS-e por pagamento mediante solicitação, observadas obrigações fiscais; discriminação sugerida pela composição e editável pelo administrador antes da emissão. O valor também é editável pelo administrador e deve vir preenchido com o valor efetivamente pago, após créditos e descontos do sistema. Persistir o valor e o texto efetivamente usados e impedir duplicidade.
 - Publicação somente após homologação; não habilitar contratação durante desenvolvimento.
 
 ## Arquitetura e invariantes
@@ -30,7 +30,7 @@ Cobrança Pix confirmada deve ser validada por identidade, valor e finalidade; e
 7. Homologação e regressão antes de publicação.
 
 ## Pendências de implementação
-Valores comerciais definitivos, tratamento fiscal de recargas e abatimentos, política de descontos promocionais na migração, tratamento de reações e demais operações não textuais. Validar origem de eventos de coexistência no código e em testes reais. Nenhuma mudança de produção autorizada por esta especificação.
+Definir valores comerciais definitivos antes da publicação. Validar origem de eventos de coexistência no código e em testes reais. Nenhuma mudança de produção autorizada por esta especificação.
 
 ## Estado da branch de desenvolvimento
 
