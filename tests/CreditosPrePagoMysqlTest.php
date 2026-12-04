@@ -507,3 +507,29 @@ $vagaVencida = (int) $devolucoesVaga->listar(5)[0]['PPV_ID'];
 $db->prepare('UPDATE pre_pago_vagas SET PPV_PagoEm = DATE_SUB(NOW(), INTERVAL 8 DAY) WHERE PPV_ID = ?')->execute([$vagaVencida]);
 rejeitar(fn () => $devolucoesVaga->aprovar(5, $vagaVencida, 1));
 echo "OK: devolução manual de vaga, prazo, primeira ocupação e confirmação idempotente.\n";
+
+$pagamentosCliente = new Models\PagamentoPrePago();
+$abertasAntes = $pagamentosCliente->listarComprasAbertas(5);
+rejeitar(fn () => $workflow->criarCobrancaPrePago(5, 10, 'recarga', 'recarga-abaixo-do-minimo', 999));
+conferir($abertasAntes, $pagamentosCliente->listarComprasAbertas(5));
+
+$recargaAvulsa = $workflow->criarCobrancaPrePago(5, 10, 'recarga', 'recarga-financeiro-repetida', 1000);
+$reenvioFormulario = $workflow->criarCobrancaPrePago(5, 10, 'recarga', 'recarga-financeiro-repetida', 1000);
+conferir($recargaAvulsa['cobranca_id'], $reenvioFormulario['cobranca_id']);
+conferir(10, count($gateway->payloads));
+$abertas = $pagamentosCliente->listarComprasAbertas(5);
+conferir($recargaAvulsa['cobranca_id'], (int) $abertas[0]['COB_ID']);
+conferir([], $pagamentosCliente->listarComprasAbertas(2));
+$gateway->pagamentos['pay_10']['status'] = 'RECEIVED';
+$workflow->recuperarIntegracaoCobranca(5, $recargaAvulsa['cobranca_id']);
+conferir(['disponivel'=>1000, 'reservado'=>0], $s->saldo(5));
+conferir($abertasAntes, $pagamentosCliente->listarComprasAbertas(5));
+
+$limiteAnterior = $limites->limite(5);
+$compraVaga = $workflow->criarCobrancaPrePago(5, 10, 'vaga', 'compra-vaga-financeiro');
+conferir($limiteAnterior, $limites->limite(5));
+$gateway->pagamentos['pay_11']['status'] = 'RECEIVED';
+$workflow->recuperarIntegracaoCobranca(5, $compraVaga['cobranca_id']);
+conferir($limiteAnterior + 1, $limites->limite(5));
+conferir(['disponivel'=>1000, 'reservado'=>0], $s->saldo(5));
+echo "OK: recarga avulsa e vaga via Pix, valor mínimo, reenvio de formulário e conciliação.\n";

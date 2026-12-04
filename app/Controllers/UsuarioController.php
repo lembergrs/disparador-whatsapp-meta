@@ -26,12 +26,21 @@ class UsuarioController extends Controller
         $usuarios = $this->usuarioModel->listarPorCliente($clienteId);
         $ativos = $this->usuarioModel->contarAtivosPorCliente($clienteId);
         $limite = (new LimiteUsuariosPlanoService())->limite($clienteId);
+        $cliente = (new \Models\Cliente())->buscar($clienteId);
+        $plano = (new \Models\Plano())->buscar((int) ($cliente['CLI_Plano_DR'] ?? 0)) ?: [];
+        $emPrePago = \Services\PlanoPrePagoConfigService::ehPrePago($plano);
+        $podeComprarVaga = $emPrePago && (int) ($usuarioLogado['CLI_ID'] ?? 0) === $clienteId
+            && ($cliente['CLI_StatusCadastro'] ?? '') === 'ativo' && ($cliente['CLI_StatusPagamento'] ?? '') === 'pago'
+            && \Services\PlanoPrePagoConfigService::contratacaoHabilitada();
+
 
         $this->view('usuarios/index', [
             'titulo' => 'Usuários',
             'usuariosCliente' => $usuarios,
             'usuariosAtivos' => $ativos,
             'limiteUsuarios' => $limite,
+            'emPrePago' => $emPrePago,
+            'podeComprarVaga' => $podeComprarVaga,
             'limiteAtingido' => $limite > 0 && $ativos >= $limite,
             'clienteSelecionadoId' => $clienteId,
             'adminInterno' => ($usuarioLogado['nivel'] ?? null) == 'admin'

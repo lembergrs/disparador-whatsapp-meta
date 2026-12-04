@@ -43,6 +43,17 @@ final class PagamentoPrePago
         return $stmt->fetch(PDO::FETCH_ASSOC) ?: null;
     }
 
+    public function listarComprasAbertas(int $clienteId): array
+    {
+        $stmt = $this->db->prepare("SELECT c.COB_ID, c.COB_LinkPagamento, c.COB_PixCopiaCola, p.PPP_Discriminacao
+            FROM pre_pago_pagamentos p JOIN cobrancas c ON c.COB_ID = p.COB_ID AND c.CLI_ID = p.CLI_ID
+            WHERE p.CLI_ID = ? AND p.PPP_AtivacaoCentavos = 0
+            AND c.COB_Status IN ('pendente', 'vencido') ORDER BY p.COB_ID DESC");
+        $stmt->execute([$clienteId]);
+
+        return $stmt->fetchAll(PDO::FETCH_ASSOC);
+    }
+
     public function possuiAtivacaoAberta(int $clienteId): bool
     {
         return $this->buscarAtivacaoAberta($clienteId) !== null;

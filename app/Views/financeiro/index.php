@@ -77,6 +77,57 @@ $situacaoObrigacao = (string) ($situacaoFinanceira['situacao'] ?? 'regular');
     </div>
 <?php } ?>
 
+<?php if (!empty($comprasPrePago) && !\Core\Auth::isImpersonating()) {
+    $valorCompra = \Services\ComposicaoPagamentoPrePago::class;
+?>
+    <div class="card">
+        <div class="card-header"><h3 class="card-title">Recarga e vagas adicionais</h3></div>
+        <div class="card-body row">
+            <form class="col-md-6 mb-3" method="post" action="<?= BASE_URL; ?>/index.php?url=financeiro/comprarPrePago">
+                <?= \Core\Csrf::input(); ?>
+                <input type="hidden" name="tipo" value="recarga">
+                <input type="hidden" name="chave" value="<?= bin2hex(random_bytes(16)); ?>">
+                <label for="valor-recarga-pre-pago">Valor da recarga (R$)</label>
+                <input class="form-control mb-2" id="valor-recarga-pre-pago" name="recarga" type="number"
+                    min="<?= $valorCompra::valorDecimal($comprasPrePago['recarga_minima']); ?>" max="99999999.99" step="0.01" required>
+                <button class="btn btn-primary" type="submit">Gerar Pix de recarga</button>
+            </form>
+            <form class="col-md-6 mb-3" id="comprar-vaga-pre-pago" method="post" action="<?= BASE_URL; ?>/index.php?url=financeiro/comprarPrePago">
+                <?= \Core\Csrf::input(); ?>
+                <input type="hidden" name="tipo" value="vaga">
+                <input type="hidden" name="chave" value="<?= bin2hex(random_bytes(16)); ?>">
+                <p>Uma vaga adicional por R$ <?= $valorCompra::valorDecimal($comprasPrePago['usuario_adicional'], ','); ?>, em pagamento único.</p>
+                <button class="btn btn-outline-primary" type="submit">Gerar Pix da vaga</button>
+            </form>
+        </div>
+        <?php if (!empty($pixPrePagoAbertos)) { ?>
+            <div class="list-group list-group-flush">
+                <?php foreach ($pixPrePagoAbertos as $pixAberto) {
+                    $linkPix = linkPagamentoValidoFinanceiro($pixAberto['COB_LinkPagamento'] ?? '');
+                ?>
+                    <div class="list-group-item">
+                        <p class="mb-2"><?= htmlspecialchars($pixAberto['PPP_Discriminacao'], ENT_QUOTES, 'UTF-8'); ?></p>
+                        <?php if ($linkPix) { ?>
+                            <a class="btn btn-primary btn-sm mr-2" target="_blank" rel="noopener noreferrer"
+                                href="<?= htmlspecialchars($pixAberto['COB_LinkPagamento'], ENT_QUOTES, 'UTF-8'); ?>">Abrir Pix</a>
+                        <?php } ?>
+                        <form class="d-inline-block" method="post" action="<?= BASE_URL; ?>/index.php?url=financeiro/recuperarCobranca">
+                            <?= \Core\Csrf::input(); ?>
+                            <input type="hidden" name="cobranca_id" value="<?= (int) $pixAberto['COB_ID']; ?>">
+                            <button class="btn btn-outline-primary btn-sm" type="submit">Verificar pagamento ou recuperar Pix</button>
+                        </form>
+                        <?php if (!empty($pixAberto['COB_PixCopiaCola']) && !$linkPix) { ?>
+                            <label class="d-block mt-2 mb-0">Pix Copia e Cola
+                                <input class="form-control" readonly value="<?= htmlspecialchars($pixAberto['COB_PixCopiaCola'], ENT_QUOTES, 'UTF-8'); ?>">
+                            </label>
+                        <?php } ?>
+                    </div>
+                <?php } ?>
+            </div>
+        <?php } ?>
+    </div>
+<?php } ?>
+
 <?php if (!empty($planosMigracao)) { ?>
     <div class="card">
         <div class="card-header"><h3 class="card-title">Migrar para um plano mensal</h3></div>

@@ -70,6 +70,13 @@ class FinanceiroController extends Controller
             ? (new CreditosPrePagoService())->saldo((int) $usuario['CLI_ID'])
             : null;
 
+        $comprasPrePago = $prePagoAtivo && PlanoPrePagoConfigService::contratacaoHabilitada()
+            ? PlanoPrePagoConfigService::parametros($planoAtual)
+            : null;
+        $pixPrePagoAbertos = $comprasPrePago
+            ? (new \Models\PagamentoPrePago())->listarComprasAbertas((int) $usuario['CLI_ID'])
+            : [];
+
         $ofertasPrePago = [];
         $ativacaoPrePago = null;
         if (PlanoPrePagoConfigService::contratacaoHabilitada() && Auth::trialEncerradoCliente() && !$assinaturaAtual) {
@@ -93,6 +100,8 @@ class FinanceiroController extends Controller
                 'saldoPrePago' => $saldoPrePago,
                 'emPrePago' => $emPrePago,
                 'prePagoAtivo' => $prePagoAtivo,
+                'comprasPrePago' => $comprasPrePago,
+                'pixPrePagoAbertos' => $pixPrePagoAbertos,
                 'nomePlanoAtual' => $planoAtual['PLA_Nome'] ?? '',
                 'planosMigracao' => $planosMigracao,
                 'ofertasPrePago' => $ofertasPrePago,
@@ -511,12 +520,7 @@ class FinanceiroController extends Controller
                 || !PlanoPrePagoConfigService::ehPrePago($plano)) {
                 throw new \DomainException('Escolha um plano pré-pago disponível.');
             }
-            $valor = $_POST['recarga'] ?? '';
-            $partes = [];
-            if (!is_string($valor) || ($valor !== '' && !preg_match('/^([0-9]{1,8})(?:[,.]([0-9]{1,2}))?$/D', trim($valor), $partes))) {
-                throw new \DomainException('Informe um valor válido de recarga inicial.');
-            }
-            $recarga = $partes ? (int) $partes[1] * 100 + (int) str_pad($partes[2] ?? '', 2, '0') : 0;
+            $recarga = $this->recargaEmCentavos($_POST['recarga'] ?? '');
             $resultado = (new FinanceiroWorkflowService())->criarCobrancaPrePago(
                 (int) $usuario['CLI_ID'], $planoId, 'ativacao', bin2hex(random_bytes(16)), $recarga
             );
@@ -530,6 +534,55 @@ class FinanceiroController extends Controller
         }
 
         $this->redirect('financeiro');
+    }
+
+    public function comprarPrePago()
+    {
+        $this->validarCsrfPost();
+        Auth::clienteAdmin();
+        Auth::bloquearAcaoSensivelEmImpersonacao();
+
+        try {
+            $usuario = Auth::usuario();
+            $clienteId = (int) ($usuario['CLI_ID'] ?? 0);
+            $tipo = $_POST['tipo'] ?? '';
+            $chave = $_POST['chave'] ?? '';
+            if ($clienteId <= 0 || !PlanoPrePagoConfigService::contratacaoHabilitada()
+                || !in_array($tipo, ['recarga', 'vaga'], true) || !is_string($chave)
+                || !preg_match('/^[a-f0-9]{32}$/D', $chave)) {
+                throw new \DomainException('Compra pré-paga indisponível.');
+            }
+            $cliente = (new \Models\Cliente())->buscar($clienteId);
+            $recarga = $tipo === 'recarga' ? $this->recargaEmCentavos($_POST['recarga'] ?? '') : 0;
+            $resultado = (new FinanceiroWorkflowService())->criarCobrancaPrePago(
+                $clienteId, (int) ($cliente['CLI_Plano_DR'] ?? 0), $tipo, $chave, $recarga
+            );
+            Session::flash(!empty($resultado['sucesso']) ? 'success' : 'warning',
+                $resultado['mensagem'] ?? 'Consulte o Pix no Financeiro.');
+        } catch (\DomainException $e) {
+            Session::flash('error', $e->getMessage());
+        } catch (\Throwable $e) {
+            error_log('[financeiro/comprarPrePago] ' . get_class($e));
+            Session::flash('error', 'Não foi possível gerar o Pix. Confira as cobranças em aberto antes de tentar novamente.');
+        }
+
+        $this->redirect('financeiro');
+    }
+
+    private function recargaEmCentavos($valor): int
+    {
+        if (!is_string($valor)) {
+            throw new \DomainException('Informe um valor válido de recarga.');
+        }
+        $valor = trim($valor);
+        if ($valor === '') {
+            return 0;
+        }
+        if (!preg_match('/^([0-9]{1,8})(?:[,.]([0-9]{1,2}))?$/D', $valor, $partes)) {
+            throw new \DomainException('Informe um valor válido de recarga.');
+        }
+
+        return (int) $partes[1] * 100 + (int) str_pad($partes[2] ?? '', 2, '0');
     }
 
     public function migrarPrePago()
