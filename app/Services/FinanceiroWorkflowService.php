@@ -52,6 +52,10 @@ class FinanceiroWorkflowService
     public function contratarPlano(int $clienteId, int $planoId, string $ciclo): array
     {
         $this->validarFluxoContratualRecorrente($clienteId);
+        if (PlanoPrePagoConfigService::contratacaoHabilitada()
+            && (new PagamentoPrePago())->possuiAtivacaoAberta($clienteId)) {
+            throw new \DomainException('Existe um Pix de ativação pré-pago em aberto.');
+        }
         if(!Plano::cicloValido($ciclo)){
             throw new \DomainException('Ciclo de cobrança inválido.');
         }
@@ -78,6 +82,12 @@ class FinanceiroWorkflowService
         $valor = Plano::valorPorCiclo($plano, $ciclo);
         $proxima = date('Y-m-d', strtotime('+' . Plano::mesesPorCiclo($ciclo) . ' months'));
         $cobrancaId = $this->transacao->executar(function() use ($clienteId, $plano, $ciclo, $valor, $proxima){
+            if (PlanoPrePagoConfigService::contratacaoHabilitada()) {
+                $this->clientes->buscarParaAtualizacao($clienteId);
+                if ((new PagamentoPrePago())->possuiAtivacaoAberta($clienteId)) {
+                    throw new \DomainException('Existe um Pix de ativação pré-pago em aberto.');
+                }
+            }
             $this->clientes->atualizarEstadoFinanceiro($clienteId, ['plano'=>$plano['PLA_ID'], 'status_pagamento'=>'pendente']);
             $this->assinaturas->criarOuAtualizarPorCliente($clienteId, $plano, 'pendente', ['ciclo'=>$ciclo, 'valor'=>$valor, 'proxima_cobranca'=>$proxima]);
             $assinatura = $this->assinaturas->buscarParaPagamento($clienteId, $plano['PLA_ID']);

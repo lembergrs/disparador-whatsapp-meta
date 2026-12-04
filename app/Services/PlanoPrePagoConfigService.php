@@ -6,6 +6,11 @@ use DomainException;
 
 final class PlanoPrePagoConfigService
 {
+    public static function contratacaoHabilitada(): bool
+    {
+        return defined('PRE_PAGO_CONTRATACAO_HABILITADA') && PRE_PAGO_CONTRATACAO_HABILITADA === true;
+    }
+
     public static function ehPrePago(array $plano): bool
     {
         return ($plano['PLA_Modalidade'] ?? 'recorrente') === 'pre_pago';

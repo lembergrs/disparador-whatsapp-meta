@@ -35,7 +35,7 @@ Definir valores comerciais definitivos antes da publicação. Validar origem de 
 ## Estado da branch de desenvolvimento
 
 - A carteira, os lotes FIFO e as operações de reserva, débito e liberação foram implementados. O fluxo de tentativas registra o resultado da chamada externa, preserva o preço unitário da operação e retém o encerramento enquanto houver resultado incerto.
-- O fluxo Pix interno preserva a composição original por cobrança e valida valor, cliente Asaas, referência e meio de pagamento antes da liquidação. Nenhuma rota de contratação pré-paga foi publicada. A homologação do Asaas deve validar o formato dos eventos e o cenário de criação externa com resposta perdida.
+- O fluxo Pix interno preserva a composição original por cobrança e valida valor, cliente Asaas, referência e meio de pagamento antes da liquidação. A oferta pós-trial no Financeiro e seu formulário dependem de `PRE_PAGO_CONTRATACAO_HABILITADA`, desativada por padrão. Apenas planos pré-pagos ativos e marcados como públicos aparecem nessa oferta. A homologação do Asaas deve validar o formato dos eventos e o cenário de criação externa com resposta perdida.
 - A gestão de usuários considera as vagas adquiridas, registra a primeira ocupação na entrada ou reativação e preserva esse registro durante a reutilização. A devolução de vagas ainda requer o fluxo de reembolso.
 - A emissão manual da NFS-e recebe a discriminação editável, sugere a composição do Pix e persiste a descrição efetiva na reserva de processamento. Uma DPS já reservada conserva o texto utilizado.
 - A Central de Conversas debita uma tentativa por chamada de envio ao WhatsApp, depois das validações locais, incluindo texto, template, mídia e reações. Upload isolado e eventos recebidos não passam pelo débito. Respostas ambíguas permanecem para conciliação.
@@ -44,6 +44,6 @@ Definir valores comerciais definitivos antes da publicação. Validar origem de 
 - O extrato do cliente pré-pago apresenta os saldos e a paginação por movimento.
 - O cancelamento interno suspende o cadastro, encerra campanhas e apura o saldo após a conciliação das tentativas e cobranças Pix abertas. Um Pix emitido antes do cancelamento pode ser confirmado durante a conciliação sem reativar o cadastro.
 - A carteira registra abatimentos por cobrança sobre o valor após descontos, preserva a origem FIFO e calcula o valor restante a pagar. A migração para Básico ou Profissional pode ser solicitada no Financeiro por um administrador do cliente pré-pago ativo e aplica a carteira às mensalidades até esgotá-la. Cobertura integral quita localmente, e o Asaas recebe apenas o valor restante nas coberturas parciais.
-- Ainda estão pendentes a aprovação administrativa e a execução de devolução de saldo e vagas, a contratação pós-trial e a homologação ponta a ponta.
+- Ainda estão pendentes a aprovação administrativa e a execução de devolução de saldo e vagas, a homologação ponta a ponta.
 
 O teste de integração usa MariaDB/MySQL descartável, vazio e com prefixo `test_pre_pago_`. Execute `php tests/CreditosPrePagoMysqlTest.php` com `PRE_PAGO_TEST_DSN`, `PRE_PAGO_TEST_USER` e `PRE_PAGO_TEST_PASSWORD`. O teste usa um gateway Asaas simulado.

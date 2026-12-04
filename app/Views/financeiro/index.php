@@ -109,6 +109,52 @@ $situacaoObrigacao = (string) ($situacaoFinanceira['situacao'] ?? 'regular');
     </div>
 <?php } ?>
 
+<?php if (!empty($ativacaoPrePago)) { ?>
+    <div class="card">
+        <div class="card-header"><h3 class="card-title">Pix de ativação do pré-pago</h3></div>
+        <div class="card-body">
+            <p><?= htmlspecialchars($ativacaoPrePago['PPP_Discriminacao'], ENT_QUOTES, 'UTF-8'); ?></p>
+            <?php if (linkPagamentoValidoFinanceiro($ativacaoPrePago['COB_LinkPagamento'] ?? '')) { ?>
+                <a class="btn btn-primary" target="_blank" rel="noopener noreferrer"
+                    href="<?= htmlspecialchars($ativacaoPrePago['COB_LinkPagamento'], ENT_QUOTES, 'UTF-8'); ?>">Abrir Pix</a>
+            <?php } else { ?>
+                <form method="post" action="<?= BASE_URL; ?>/index.php?url=financeiro/recuperarCobranca">
+                    <?= \Core\Csrf::input(); ?>
+                    <input type="hidden" name="cobranca_id" value="<?= (int) $ativacaoPrePago['COB_ID']; ?>">
+                    <button type="submit" class="btn btn-outline-primary">Recuperar Pix</button>
+                </form>
+            <?php } ?>
+        </div>
+    </div>
+<?php } ?>
+
+<?php foreach (($ofertasPrePago ?? []) as $oferta) {
+    $idPrePago = (int) $oferta['PLA_ID'];
+    $parametros = $oferta['parametros'];
+    $valorPrePago = \Services\ComposicaoPagamentoPrePago::class;
+?>
+    <div class="card">
+        <div class="card-header"><h3 class="card-title"><?= htmlspecialchars($oferta['PLA_Nome'], ENT_QUOTES, 'UTF-8'); ?></h3></div>
+        <div class="card-body">
+            <p>Ativação por Pix de R$ <?= $valorPrePago::valorDecimal($parametros['ativacao'], ','); ?>.
+                R$ <?= $valorPrePago::valorDecimal($parametros['disparo'], ','); ?> por tentativa de envio. Sem mensalidade.</p>
+            <form method="post" action="<?= BASE_URL; ?>/index.php?url=financeiro/contratarPrePago">
+                <?= \Core\Csrf::input(); ?>
+                <input type="hidden" name="plano" value="<?= $idPrePago; ?>">
+                <div class="form-group">
+                    <label for="recarga-inicial-<?= $idPrePago; ?>">Recarga inicial opcional (R$)</label>
+                    <input class="form-control" type="number" name="recarga" id="recarga-inicial-<?= $idPrePago; ?>"
+                        min="0" max="99999999.99" step="0.01" aria-describedby="recarga-minima-<?= $idPrePago; ?>">
+                    <small id="recarga-minima-<?= $idPrePago; ?>" class="form-text text-muted">
+                        Se incluir créditos, a recarga mínima é R$ <?= $valorPrePago::valorDecimal($parametros['recarga_minima'], ','); ?>.
+                    </small>
+                </div>
+                <button type="submit" class="btn btn-primary">Gerar Pix de ativação</button>
+            </form>
+        </div>
+    </div>
+<?php } ?>
+
 <?php if($avaliacao['ativo']){ ?>
 
     <div class="alert alert-info">
@@ -384,7 +430,7 @@ $situacaoObrigacao = (string) ($situacaoFinanceira['situacao'] ?? 'regular');
 }
 </style>
 
-<?php if (empty($emPrePago)) { ?>
+<?php if (empty($emPrePago) && empty($ativacaoPrePago)) { ?>
 <div class="card" id="cardPlanosFinanceiro" <?= $assinaturaAtiva ? 'style="display:none;"' : ''; ?>>
 
     <div class="card-header d-flex align-items-center justify-content-between">

@@ -433,3 +433,16 @@ conferir(2.0, $gateway->payloads['pay_6']['value']);
 conferir(false, isset($gateway->payloads['pay_6']['discount']));
 conferir(['disponivel'=>0,'reservado'=>0], $s->saldo(4));
 echo "OK: mensalidade seguinte usa o saldo restante e cobra apenas a diferença.\n";
+
+conferir(false, Services\PlanoPrePagoConfigService::contratacaoHabilitada());
+$db->exec("INSERT INTO clientes (CLI_ID, CLI_StatusPagamento, CLI_StatusCadastro, CLI_Ativo, CLI_ProviderCustomerId)
+    VALUES (5, 'pendente', 'ativo', 'S', 'cus_ativacao')");
+$semRecarga = $workflow->criarCobrancaPrePago(5, 10, 'ativacao', 'ativacao-sem-recarga');
+conferir(true, $semRecarga['sucesso']);
+$avulsa = (new Models\PagamentoPrePago())->buscarAtivacaoAberta(5);
+conferir('50.00', $avulsa['COB_Valor']);
+conferir((int) $semRecarga['cobranca_id'], (int) $avulsa['COB_ID']);
+$confirmar('pay_7', 'PAYMENT_RECEIVED', ['status' => 'RECEIVED']);
+conferir(null, (new Models\PagamentoPrePago())->buscarAtivacaoAberta(5));
+conferir(['disponivel'=>0, 'reservado'=>0], $s->saldo(5));
+echo "OK: contratação desativada por padrão e Pix de ativação sem recarga inicial.\n";

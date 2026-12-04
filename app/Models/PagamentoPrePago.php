@@ -32,13 +32,20 @@ final class PagamentoPrePago
         return $stmt->fetch(PDO::FETCH_ASSOC) ?: null;
     }
 
-    public function possuiAtivacaoAberta(int $clienteId): bool
+    public function buscarAtivacaoAberta(int $clienteId): ?array
     {
-        $stmt = $this->db->prepare("SELECT 1 FROM pre_pago_pagamentos p JOIN cobrancas c ON c.COB_ID = p.COB_ID
-            WHERE p.CLI_ID = ? AND p.PPP_AtivacaoCentavos > 0 AND c.COB_Status IN ('pendente', 'vencido') LIMIT 1");
+        $stmt = $this->db->prepare("SELECT c.*, p.PPP_Discriminacao FROM pre_pago_pagamentos p
+            JOIN cobrancas c ON c.COB_ID = p.COB_ID
+            WHERE p.CLI_ID = ? AND p.PPP_AtivacaoCentavos > 0
+            AND c.COB_Status IN ('pendente', 'vencido') ORDER BY p.COB_ID DESC LIMIT 1");
         $stmt->execute([$clienteId]);
 
-        return (bool) $stmt->fetchColumn();
+        return $stmt->fetch(PDO::FETCH_ASSOC) ?: null;
+    }
+
+    public function possuiAtivacaoAberta(int $clienteId): bool
+    {
+        return $this->buscarAtivacaoAberta($clienteId) !== null;
     }
 
     public function registrar(int $cobrancaId, int $clienteId, int $planoId, string $chave, array $composicao): void
