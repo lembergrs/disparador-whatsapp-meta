@@ -138,7 +138,7 @@ final class EnvioPrePagoService
     public function encerrar(int $clienteId, string $referencia): void
     {
         $this->validarReferencia($referencia);
-        $this->transacao->executar(function () use ($clienteId, $referencia) {
+        $this->executarNaTransacao(function () use ($clienteId, $referencia) {
             $this->clientes->buscarParaAtualizacao($clienteId);
             $operacao = $this->buscarOperacao($clienteId, $referencia);
             if (!$operacao || $operacao['PPO_Status'] === 'encerrada') {
@@ -157,6 +157,21 @@ final class EnvioPrePagoService
                 $this->carteira->liberarReserva($clienteId, $referencia, 'encerrar:' . $operacao['PPO_ID'], $naoConsumido);
             }
             $this->executar("UPDATE pre_pago_operacoes SET PPO_Status = 'encerrada' WHERE PPO_ID = ?", [$operacao['PPO_ID']]);
+        });
+    }
+
+    public function encerrarOperacoesDoCliente(int $clienteId): void
+    {
+        $this->executarNaTransacao(function () use ($clienteId) {
+            $cliente = $this->clientes->buscarParaAtualizacao($clienteId);
+            if (($cliente['CLI_StatusCadastro'] ?? '') !== 'suspenso') {
+                throw new DomainException('A carteira deve estar suspensa para o encerramento das operações.');
+            }
+            $referencias = $this->executar("SELECT PPO_Referencia FROM pre_pago_operacoes
+                WHERE CLI_ID = ? AND PPO_Status = 'aberta' ORDER BY PPO_ID", [$clienteId])->fetchAll(PDO::FETCH_COLUMN);
+            foreach ($referencias as $referencia) {
+                $this->encerrar($clienteId, $referencia);
+            }
         });
     }
 

@@ -336,3 +336,25 @@ $envios->encerrarCampanhasTerminadas();
 $envios->encerrarCampanhasTerminadas();
 conferir(['disponivel'=>$saldoCampanha - 5, 'reservado'=>0], $s->saldo(3));
 echo "OK: reserva integral, débito por item, cancelamento e liberação idempotente de campanha.\n";
+
+$db->exec(file_get_contents(__DIR__ . '/../database/migrations/20261204_create_pre_pago_cancelamentos.sql'));
+$db->exec("INSERT INTO campanhas VALUES (910, 3, 'agendada', NOW())");
+$envios->reservar(3, 'campanha:910', 10);
+$cancelamentos = new Services\CancelamentoPrePagoService();
+$cancelamentos->solicitar(3, 'Solicitação de teste');
+conferir('Solicitação de teste', $cancelamentos->solicitar(3, 'Repetição')['PPC_Motivo']);
+conferir('suspenso', (new Models\Cliente())->buscar(3)['CLI_StatusCadastro']);
+conferir('cancelada', $db->query('SELECT CAM_Status FROM campanhas WHERE CAM_ID=910')->fetchColumn());
+rejeitar(fn () => $envios->iniciarTentativa(3, 'campanha:910', 'fila-campanha:911'));
+rejeitar(fn () => $cancelamentos->apurar(3));
+$confirmar('pay_5', 'PAYMENT_RECEIVED', ['status' => 'RECEIVED']);
+conferir('suspenso', (new Models\Cliente())->buscar(3)['CLI_StatusCadastro']);
+rejeitar(fn () => $cancelamentos->apurar(3));
+$envios->registrarResultado(3, (string) $db->query("SELECT PPT_Referencia FROM pre_pago_tentativas
+    WHERE CLI_ID=3 AND PPT_Status='incerta' AND PPT_Referencia LIKE 'central:%'")->fetchColumn(), 'recusada');
+$envios->registrarResultado(3, 'disparo-manual:12', 'recusada');
+$apurado = $cancelamentos->apurar(3);
+conferir($s->saldo(3)['disponivel'], (int) $apurado['PPC_SaldoApuradoCentavos']);
+conferir(0, $s->saldo(3)['reservado']);
+conferir($apurado, $cancelamentos->apurar(3));
+echo "OK: suspensão, conciliação de Pix e tentativas, e apuração idempotente do saldo de cancelamento.\n";

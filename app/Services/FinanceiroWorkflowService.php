@@ -487,7 +487,15 @@ class FinanceiroWorkflowService
             }
 
             $ativacao = $composicao['ativacao_centavos'] > 0;
-            $this->validarClientePrePago($cliente, $plano, $ativacao);
+            $cancelamento = ($cliente['CLI_StatusCadastro'] ?? '') === 'suspenso'
+                ? (new CancelamentoPrePagoService())->buscar($clienteId)
+                : null;
+            $pixEmConciliacao = !$ativacao && $cancelamento && $cancelamento['PPC_ApuradoEm'] === null
+                && (int) $cliente['CLI_Plano_DR'] === (int) $plano['PLA_ID']
+                && ($cliente['CLI_StatusPagamento'] ?? '') === 'pago';
+            if (!$pixEmConciliacao) {
+                $this->validarClientePrePago($cliente, $plano, $ativacao);
+            }
             $pagoEm = date('Y-m-d H:i:s');
             $dados['data_pagamento'] = $pagoEm;
             if ($composicao['recarga_centavos'] > 0) {

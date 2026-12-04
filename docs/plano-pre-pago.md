@@ -42,6 +42,7 @@ Definir valores comerciais definitivos antes da publicação. Validar origem de 
 - A fila de disparos manuais usa uma referência estável por item. A recuperação reaproveita a confirmação já registrada e bloqueia novo envio automático quando houver recusa registrada ou resultado incerto. Envios debitados na carteira ficam fora do consumo recorrente.
 - As campanhas reservam o valor integral na criação e debitam por item da fila. O worker libera o saldo não utilizado em campanhas canceladas ou finalizadas após a resolução das tentativas em trânsito. Os disparos diretos e testes de campanha também passam pelo débito por tentativa.
 - O extrato do cliente pré-pago apresenta os saldos e a paginação por movimento.
-- Também estão pendentes o cancelamento com conciliação de reservas, a devolução de saldo e vagas, a migração com abatimento, a contratação pós-trial, o acesso ao histórico após migração e a homologação ponta a ponta.
+- O cancelamento interno suspende o cadastro, encerra campanhas e apura o saldo após a conciliação das tentativas e cobranças Pix abertas. Um Pix emitido antes do cancelamento pode ser confirmado durante a conciliação sem reativar o cadastro.
+- Ainda estão pendentes a aprovação administrativa e a execução de devolução de saldo e vagas, a migração com abatimento, a contratação pós-trial, o acesso ao histórico após migração e a homologação ponta a ponta.
 
 O teste de integração usa MariaDB/MySQL descartável, vazio e com prefixo `test_pre_pago_`. Execute `php tests/CreditosPrePagoMysqlTest.php` com `PRE_PAGO_TEST_DSN`, `PRE_PAGO_TEST_USER` e `PRE_PAGO_TEST_PASSWORD`. O teste usa um gateway Asaas simulado.
