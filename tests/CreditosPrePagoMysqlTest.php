@@ -440,6 +440,7 @@ $assinaturaMigrada = new class {
     public function buscarParaPagamento($clienteId, $planoId) { return $this->assinatura; }
     public function buscarPorId($id) { return $this->assinatura; }
     public function ativar($id) { $this->assinatura['ASS_Status'] = 'ativa'; return true; }
+    public function buscarParaRegularizacaoFinanceira($clienteId) { return $this->assinatura; }
     public function listarParaRecorrencia($dias) { return [$this->assinatura]; }
     public function avancarProximaCobrancaSeCiclo($id, $atual, $proxima) { $this->assinatura['ASS_DataProximaCobranca'] = $proxima; }
 
@@ -448,6 +449,10 @@ $workflowMigracao = new Services\FinanceiroWorkflowService(
     assinaturas: $assinaturaMigrada,
     asaas: $gateway,
     metas: $metas,
+    notificacoesFinanceiras: new class {
+        public function situacaoAntesPagamento($clienteId) { return 'regular'; }
+        public function agendarPagamentoConfirmado($cobrancaId, $situacaoAnterior) {}
+    },
     descontoBoasVindas: new class {
         public function clienteElegivel($clienteId, $id) { return true; }
         public function calcular($plano, $ciclo, $valorBase) { return ['desconto_centavos'=>1000]; }
@@ -471,6 +476,19 @@ conferir(2.0, $gateway->payloads['pay_6']['value']);
 conferir(false, isset($gateway->payloads['pay_6']['discount']));
 conferir(['disponivel'=>0,'reservado'=>0], $s->saldo(4));
 echo "OK: mensalidade seguinte usa o saldo restante e cobra apenas a diferença.\n";
+$mensalidadeExterna = (new Models\Cobranca())->buscarPorProviderPaymentId('asaas', 'pay_6');
+$idMensalidade = (int) $mensalidadeExterna['COB_ID'];
+conferir(false, $workflowMigracao->recuperarIntegracaoCobranca(4, $idMensalidade)['sucesso']);
+$gateway->pagamentos['pay_6']['status'] = 'RECEIVED';
+$gateway->pagamentos['pay_6']['value'] = 2.01;
+rejeitar(fn () => $workflowMigracao->recuperarIntegracaoCobranca(4, $idMensalidade));
+conferir('pendente', (new Models\Cobranca())->buscar($idMensalidade)['COB_Status']);
+$gateway->pagamentos['pay_6']['value'] = 2.0;
+conferir('pago', $workflowMigracao->recuperarIntegracaoCobranca(4, $idMensalidade)['status']);
+conferir(6, count($gateway->payloads));
+conferir(['disponivel'=>0,'reservado'=>0], $s->saldo(4));
+echo "OK: verificação direta da mensalidade com abatimento valida valor e confirma a cobrança existente.\n";
+
 
 conferir(false, Services\PlanoPrePagoConfigService::contratacaoHabilitada());
 $db->exec("INSERT INTO clientes (CLI_ID, CLI_StatusPagamento, CLI_StatusCadastro, CLI_Ativo, CLI_ProviderCustomerId)

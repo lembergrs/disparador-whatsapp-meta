@@ -417,6 +417,9 @@ class FinanceiroWorkflowService
             if (($atualizada['COB_Origem'] ?? '') === PagamentoPrePago::ORIGEM) {
                 return $this->processarWebhookPrePago($atualizada, $payment, $payload, $eventId, $evento, $status);
             }
+            if ($status === 'pago' && (int) ($atualizada['COB_CreditoPrePagoCentavos'] ?? 0) > 0) {
+                $this->validarPagamentoComAbatimento($atualizada, $payment);
+            }
             $transicao = $this->resolverTransicaoWebhook(strtolower((string) $atualizada['COB_Status']), $evento, $status);
             $payloadSeguro = $this->payloadProviderSeguro($payload, $transicao);
             $registro = $this->cobrancas->registrarEventoProvider($cobranca['COB_ID'], 'asaas', $eventId, $evento, $providerStatus, $payloadSeguro);
@@ -827,6 +830,9 @@ class FinanceiroWorkflowService
         if(!$assinatura || (int) ($cobranca['ASS_ID'] ?? 0) !== (int) $assinatura['ASS_ID']){
             throw new \DomainException('Cobrança não pertence ao contexto financeiro atual.');
         }
+        if ((int) ($cobranca['COB_CreditoPrePagoCentavos'] ?? 0) > 0 && !empty($cobranca['COB_ProviderPaymentId'])) {
+            return $this->verificarMensalidadeComAbatimento($cobranca);
+        }
         $plano = $this->planos->buscar((int) $cobranca['PLA_ID']);
         if(!$plano){ throw new \DomainException('Plano da cobrança não está disponível.'); }
         $ciclo = (string) ($cobranca['COB_Ciclo'] ?? ($assinatura['ASS_Ciclo'] ?? $plano['PLA_Periodicidade']));
@@ -838,6 +844,39 @@ class FinanceiroWorkflowService
             $resultado['mensagem'] = 'Não foi possível gerar o link de pagamento. Tente novamente ou entre em contato com o suporte.';
         }
         return $resultado;
+    }
+
+    private function verificarMensalidadeComAbatimento(array $cobranca): array
+    {
+        $idExterno = (string) $cobranca['COB_ProviderPaymentId'];
+        $resposta = $this->asaas->consultarCobranca($idExterno);
+        $payment = $resposta['response'] ?? [];
+        if (empty($resposta['sucesso']) || ($payment['id'] ?? '') !== $idExterno) {
+            return ['sucesso' => false, 'mensagem' => 'Não foi possível verificar o pagamento da mensalidade no Asaas.'];
+        }
+        $status = $payment['status'] ?? '';
+        if (!in_array($status, ['RECEIVED', 'CONFIRMED'], true)) {
+            return ['sucesso' => false, 'mensagem' => 'O Asaas ainda não confirmou o pagamento da mensalidade.'];
+        }
+
+        $this->processarPagamentoWebhook(['event' => 'PAYMENT_' . $status, 'payment' => $payment]);
+        $atualizada = $this->cobrancas->buscar((int) $cobranca['COB_ID']);
+        if (($atualizada['COB_Status'] ?? '') !== 'pago') {
+            return ['sucesso' => false, 'mensagem' => 'O pagamento foi localizado e ainda precisa de conciliação.'];
+        }
+
+        return ['sucesso' => true, 'status' => 'pago', 'mensagem' => 'Pagamento da mensalidade confirmado pelo Asaas.'];
+    }
+
+    private function validarPagamentoComAbatimento(array $cobranca, array $payment): void
+    {
+        $clienteAsaas = (string) ($cobranca['COB_ProviderCustomerId'] ?? '');
+        if ($clienteAsaas === '' || ($payment['customer'] ?? '') !== $clienteAsaas
+            || ($payment['externalReference'] ?? '') !== $this->referenciaExternaAtual($cobranca)
+            || !in_array($payment['status'] ?? '', ['RECEIVED', 'CONFIRMED'], true)
+            || $this->valorProviderEmCentavos($payment['value'] ?? null) !== $this->valorEmCentavos($cobranca['COB_Valor'])) {
+            throw new \DomainException('Os dados do pagamento divergem da mensalidade com abatimento.');
+        }
     }
 
     public function cancelarAssinatura(int $assinaturaId, ?string $motivo = null): array

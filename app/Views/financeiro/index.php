@@ -309,6 +309,13 @@ $situacaoObrigacao = (string) ($situacaoFinanceira['situacao'] ?? 'regular');
             <div class="col-md-3 mb-2">
                 <?php if($linkObrigacaoValido){ ?>
                     <button type="button" class="btn btn-success btn-block btn-pagar-agora" data-link-pagamento="<?= htmlspecialchars($linkObrigacao, ENT_QUOTES, 'UTF-8'); ?>">Pagar agora</button>
+                    <?php if ((int) ($cobranca['COB_CreditoPrePagoCentavos'] ?? 0) > 0) { ?>
+                        <form class="mt-2" method="post" action="<?= BASE_URL; ?>/index.php?url=financeiro/recuperarCobranca">
+                            <?= \Core\Csrf::input(); ?>
+                            <input type="hidden" name="cobranca_id" value="<?= (int) $cobranca['COB_ID']; ?>">
+                            <button type="submit" class="btn btn-outline-primary btn-block">Verificar pagamento</button>
+                        </form>
+                    <?php } ?>
                 <?php }else{ ?>
                     <form method="post" action="<?= BASE_URL; ?>/index.php?url=financeiro/recuperarCobranca">
                         <?= \Core\Csrf::input(); ?>
