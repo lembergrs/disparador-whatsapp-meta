@@ -82,11 +82,26 @@ $db->exec("INSERT INTO clientes (CLI_ID, CLI_StatusPagamento, CLI_StatusCadastro
     VALUES (3, 'pendente', 'ativo', 'S', 'cus_teste')");
 $db->exec("CREATE TABLE cobrancas (
     COB_ID INT AUTO_INCREMENT PRIMARY KEY, CLI_ID INT, PLA_ID INT, ASS_ID INT NULL, COB_Valor DECIMAL(12,2),
-    COB_Status VARCHAR(20), COB_Tipo VARCHAR(30), COB_Forma VARCHAR(20), COB_DataVencimento DATE, COB_DataVencimentoEfetivo DATE,
+    COB_Status VARCHAR(20), COB_Tipo ENUM('mensalidade','excedente','ajuste') NOT NULL DEFAULT 'mensalidade',
+    COB_Forma ENUM('bolepix','pix_automatico') NOT NULL DEFAULT 'bolepix', COB_DataVencimento DATE, COB_DataVencimentoEfetivo DATE,
     COB_DataPagamento DATETIME, COB_Origem VARCHAR(30), COB_Provider VARCHAR(15),
     COB_ProviderCustomerId VARCHAR(100), COB_ProviderPaymentId VARCHAR(100), COB_ProviderStatus VARCHAR(100),
     COB_ProviderPayload TEXT, COB_LinkPagamento VARCHAR(255), COB_PixCopiaCola TEXT, COB_QrCode TEXT
 ) ENGINE=InnoDB");
+$sqlEnums = file_get_contents(__DIR__ . '/../database/migrations/20261204_add_pre_pago_cobranca_enums.sql');
+for ($vez = 0; $vez < 2; $vez++) {
+    foreach (explode(';', $sqlEnums) as $sql) {
+        if (trim($sql) !== '') {
+            $db->exec($sql);
+        }
+    }
+}
+$formaCobranca = $db->query("SHOW COLUMNS FROM cobrancas LIKE 'COB_Forma'")->fetch(PDO::FETCH_ASSOC);
+$tipoCobranca = $db->query("SHOW COLUMNS FROM cobrancas LIKE 'COB_Tipo'")->fetch(PDO::FETCH_ASSOC);
+conferir("enum('bolepix','pix_automatico','pix')", $formaCobranca['Type']);
+conferir('bolepix', $formaCobranca['Default']);
+conferir("enum('mensalidade','excedente','ajuste','pre_pago')", $tipoCobranca['Type']);
+conferir('mensalidade', $tipoCobranca['Default']);
 $db->exec("CREATE TABLE cobranca_eventos (
     CEV_ID BIGINT AUTO_INCREMENT PRIMARY KEY, COB_ID INT, CEV_Provider VARCHAR(15), CEV_ProviderEventId VARCHAR(100),
     CEV_Evento VARCHAR(100), CEV_Status VARCHAR(100), CEV_Payload TEXT,
