@@ -613,7 +613,14 @@ class FinanceiroController extends Controller
         } catch (\DomainException $e) {
             Session::flash('error', $e->getMessage());
         } catch (\Throwable $e) {
-            error_log('[financeiro/migrarPrePago] ' . get_class($e));
+            $diagnostico = $e instanceof \PDOException
+                ? ' sqlstate=' . $e->getCode() . ' codigo=' . (int) ($e->errorInfo[1] ?? 0)
+                : '';
+            error_log('[financeiro/migrarPrePago] ' . get_class($e) . $diagnostico);
+            if ($e instanceof \PDOException && defined('APP_ENV') && APP_ENV === 'local'
+                && in_array((int) ($e->errorInfo[1] ?? 0), [1054, 1146, 1364], true)) {
+                error_log('[financeiro/migrarPrePago] ' . $e->getMessage());
+            }
             Session::flash('error', 'Não foi possível concluir a migração. Consulte suas cobranças antes de tentar novamente.');
         }
 

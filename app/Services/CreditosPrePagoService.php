@@ -129,6 +129,20 @@ class CreditosPrePagoService
         return $this->movimentarReserva($clienteId, $reserva, 'reembolso:' . $reserva, $centavos, 'reembolso');
     }
 
+    public function validarEstruturaMigracao(): void
+    {
+        $colunas = $this->db->query("SELECT CONCAT(TABLE_NAME, '.', COLUMN_NAME)
+            FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE()
+            AND (TABLE_NAME, COLUMN_NAME) IN (
+                ('clientes', 'CLI_AbaterSaldoPrePago'),
+                ('cobrancas', 'COB_CreditoPrePagoCentavos'),
+                ('pre_pago_abatimentos', 'PPA_CreditoCentavos')
+            )")->fetchAll(PDO::FETCH_COLUMN);
+        if (count($colunas) !== 3) {
+            throw new DomainException('O banco ainda precisa das migrations de migração e abatimento do pré-pago.');
+        }
+    }
+
     /**
      * Primitiva interna de migração. O chamador deve suspender os envios, conciliar
      * as reservas e persistir a composição da cobrança nesta mesma transação.

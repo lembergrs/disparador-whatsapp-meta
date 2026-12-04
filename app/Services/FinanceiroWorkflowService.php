@@ -643,6 +643,8 @@ class FinanceiroWorkflowService
         $ciclo = 'mensal';
         $valor = Plano::valorPorCiclo($plano, $ciclo);
 
+        (new CreditosPrePagoService())->validarEstruturaMigracao();
+
         $id = $this->transacao->executar(function () use ($clienteId, $plano, $planoId, $ciclo, $valor) {
             $cliente = $this->clientes->buscarParaAtualizacao($clienteId);
             $atual = $this->planos->buscar((int) ($cliente['CLI_Plano_DR'] ?? 0));

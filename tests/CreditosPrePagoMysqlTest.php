@@ -405,11 +405,13 @@ conferir(['disponivel'=>0,'reservado'=>0], $s->saldo(2));
 conferir(2, (int) $db->query("SELECT COUNT(*) FROM creditos_movimentacoes WHERE CLI_ID=2 AND CRM_Tipo='mensalidade'")->fetchColumn());
 echo "OK: abatimento pós-desconto, esgotamento, idempotência e rollback.\n";
 
+rejeitar(fn () => $s->validarEstruturaMigracao());
 foreach (explode(';', file_get_contents(__DIR__ . '/../database/migrations/20261204_add_pre_pago_migracao_cobranca.sql')) as $sql) {
     if (trim($sql) !== '') {
         $db->exec($sql);
     }
 }
+$s->validarEstruturaMigracao();
 $db->exec('ALTER TABLE planos ADD PLA_Valor DECIMAL(10,2) NOT NULL DEFAULT 0');
 $db->exec("INSERT INTO planos (PLA_ID, PLA_Nome, PLA_Ativo, PLA_Publico, PLA_LimiteNumeros, PLA_Valor)
     VALUES (11, 'Básico', 'S', 'S', 1, 30)");
