@@ -36,8 +36,15 @@ final class CancelamentoPrePagoService
                 throw new DomainException('Cliente sem contrato pré-pago.');
             }
 
-            $stmt = $this->db->prepare('INSERT INTO pre_pago_cancelamentos (CLI_ID, PPC_Motivo) VALUES (?, ?)
-                ON DUPLICATE KEY UPDATE CLI_ID = CLI_ID');
+            $existente = $this->buscar($clienteId);
+            if ($existente) {
+                return $existente;
+            }
+            if (($cliente['CLI_StatusPagamento'] ?? '') !== 'pago' || ($cliente['CLI_StatusCadastro'] ?? '') !== 'ativo') {
+                throw new DomainException('O cancelamento exige um contrato pré-pago ativo.');
+            }
+
+            $stmt = $this->db->prepare('INSERT INTO pre_pago_cancelamentos (CLI_ID, PPC_Motivo) VALUES (?, ?)');
             $stmt->execute([$clienteId, $motivo]);
             $this->clientes->atualizarEstadoFinanceiro($clienteId, ['status_cadastro' => 'suspenso']);
             (new \Models\Campanha())->cancelarAbertasPorCliente($clienteId);
@@ -79,6 +86,77 @@ final class CancelamentoPrePagoService
             $stmt = $this->db->prepare('UPDATE pre_pago_cancelamentos SET PPC_SaldoApuradoCentavos = ?, PPC_ApuradoEm = NOW()
                 WHERE CLI_ID = ?');
             $stmt->execute([$saldo['disponivel'], $clienteId]);
+
+            return $this->buscar($clienteId);
+        });
+    }
+
+    public function aprovarDevolucao(int $clienteId, int $administradorId): array
+    {
+        if ($administradorId <= 0) {
+            throw new DomainException('Identifique o administrador responsável pela aprovação.');
+        }
+
+        return $this->transacao->executar(function () use ($clienteId, $administradorId) {
+            $cliente = $this->clientes->buscarParaAtualizacao($clienteId);
+            $cancelamento = $this->buscar($clienteId);
+            if (!$cancelamento || $cancelamento['PPC_ApuradoEm'] === null
+                || ($cliente['CLI_StatusCadastro'] ?? '') !== 'suspenso') {
+                throw new DomainException('Finalize a apuração do cancelamento antes de aprovar a devolução.');
+            }
+            if ($cancelamento['PPC_AprovadoEm'] !== null) {
+                return $cancelamento;
+            }
+            $centavos = (int) $cancelamento['PPC_SaldoApuradoCentavos'];
+            if ($centavos <= 0) {
+                throw new DomainException('O cancelamento não tem saldo a devolver.');
+            }
+
+            $carteira = new CreditosPrePagoService($this->db);
+            if ($carteira->saldo($clienteId) !== ['disponivel' => $centavos, 'reservado' => 0]) {
+                throw new DomainException('O saldo atual diverge do valor apurado para devolução.');
+            }
+            $carteira->reservar($clienteId, 'cancelamento:' . $clienteId, $centavos);
+            $stmt = $this->db->prepare('UPDATE pre_pago_cancelamentos SET PPC_AprovadoEm = NOW(), PPC_AprovadoPor = ?
+                WHERE CLI_ID = ?');
+            $stmt->execute([$administradorId, $clienteId]);
+
+            return $this->buscar($clienteId);
+        });
+    }
+
+    public function registrarDevolucaoConfirmada(int $clienteId, int $administradorId, string $referencia, int $centavos): array
+    {
+        $referencia = trim($referencia);
+        if ($administradorId <= 0 || $centavos <= 0 || !preg_match('/^[A-Za-z0-9_.:-]{1,100}$/D', $referencia)) {
+            throw new DomainException('Informe o administrador, o valor pago e a referência da devolução.');
+        }
+
+        return $this->transacao->executar(function () use ($clienteId, $administradorId, $referencia, $centavos) {
+            $this->clientes->buscarParaAtualizacao($clienteId);
+            $cancelamento = $this->buscar($clienteId);
+            if (!$cancelamento || $cancelamento['PPC_AprovadoEm'] === null
+                || (int) $cancelamento['PPC_SaldoApuradoCentavos'] !== $centavos) {
+                throw new DomainException('A devolução precisa ser aprovada e corresponder ao saldo apurado.');
+            }
+            if ($cancelamento['PPC_DevolvidoEm'] !== null) {
+                if ($cancelamento['PPC_ReferenciaDevolucao'] !== $referencia) {
+                    throw new DomainException('A devolução já foi registrada com outra referência.');
+                }
+                return $cancelamento;
+            }
+
+            $stmt = $this->db->prepare('UPDATE pre_pago_cancelamentos SET PPC_DevolvidoEm = NOW(),
+                PPC_DevolvidoPor = ?, PPC_ReferenciaDevolucao = ? WHERE CLI_ID = ?');
+            try {
+                $stmt->execute([$administradorId, $referencia, $clienteId]);
+            } catch (\PDOException $e) {
+                if ((int) ($e->errorInfo[1] ?? 0) === 1062) {
+                    throw new DomainException('Esta referência já identifica outra devolução.', 0, $e);
+                }
+                throw $e;
+            }
+            (new CreditosPrePagoService($this->db))->baixarDevolucao($clienteId, 'cancelamento:' . $clienteId, $centavos);
 
             return $this->buscar($clienteId);
         });

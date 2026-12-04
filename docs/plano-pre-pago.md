@@ -42,8 +42,10 @@ Definir valores comerciais definitivos antes da publicação. Validar origem de 
 - A fila de disparos manuais usa uma referência estável por item. A recuperação reaproveita a confirmação já registrada e bloqueia novo envio automático quando houver recusa registrada ou resultado incerto. Envios debitados na carteira ficam fora do consumo recorrente.
 - As campanhas reservam o valor integral na criação e debitam por item da fila. O worker libera o saldo não utilizado em campanhas canceladas ou finalizadas após a resolução das tentativas em trânsito. Os disparos diretos e testes de campanha também passam pelo débito por tentativa.
 - O extrato do cliente pré-pago apresenta os saldos e a paginação por movimento.
-- O cancelamento interno suspende o cadastro, encerra campanhas e apura o saldo após a conciliação das tentativas e cobranças Pix abertas. Um Pix emitido antes do cancelamento pode ser confirmado durante a conciliação sem reativar o cadastro.
+- A solicitação de cancelamento no Financeiro suspende o cadastro, encerra campanhas e apura o saldo após a conciliação das tentativas e cobranças Pix abertas. Um Pix emitido antes do cancelamento pode ser confirmado durante a conciliação sem reativar o cadastro.
 - A carteira registra abatimentos por cobrança sobre o valor após descontos, preserva a origem FIFO e calcula o valor restante a pagar. A migração para Básico ou Profissional pode ser solicitada no Financeiro por um administrador do cliente pré-pago ativo e aplica a carteira às mensalidades até esgotá-la. Cobertura integral quita localmente, e o Asaas recebe apenas o valor restante nas coberturas parciais.
-- Ainda estão pendentes a aprovação administrativa e a execução de devolução de saldo e vagas, a homologação ponta a ponta.
+- O serviço de devolução de saldo registra o administrador que aprovou, reserva o valor apurado e só baixa a reserva após confirmar o valor e registrar a referência externa da devolução.
+- O Financeiro Administrativo permite consultar a solicitação, apurar, aprovar e registrar uma devolução confirmada externamente.
+- Ainda estão pendentes a execução da devolução no provedor, o fluxo de devolução de vagas e a homologação ponta a ponta.
 
 O teste de integração usa MariaDB/MySQL descartável, vazio e com prefixo `test_pre_pago_`. Execute `php tests/CreditosPrePagoMysqlTest.php` com `PRE_PAGO_TEST_DSN`, `PRE_PAGO_TEST_USER` e `PRE_PAGO_TEST_PASSWORD`. O teste usa um gateway Asaas simulado.

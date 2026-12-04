@@ -109,6 +109,24 @@ $situacaoObrigacao = (string) ($situacaoFinanceira['situacao'] ?? 'regular');
     </div>
 <?php } ?>
 
+<?php if (!empty($podeCancelarPrePago)) { ?>
+    <div class="card">
+        <div class="card-header"><h3 class="card-title">Cancelar plano pré-pago</h3></div>
+        <div class="card-body">
+            <p>O cancelamento bloqueia novos envios. O saldo disponível será apurado para devolução após a conciliação de envios e cobranças em aberto.</p>
+            <form method="post" action="<?= BASE_URL; ?>/index.php?url=financeiro/solicitarCancelamentoPrePago">
+                <?= \Core\Csrf::input(); ?>
+                <div class="form-check mb-3">
+                    <input class="form-check-input" type="checkbox" id="confirmar-cancelamento-pre-pago"
+                        name="confirmar_cancelamento" value="1" required>
+                    <label class="form-check-label" for="confirmar-cancelamento-pre-pago">Confirmo a solicitação de cancelamento.</label>
+                </div>
+                <button type="submit" class="btn btn-outline-danger">Solicitar cancelamento</button>
+            </form>
+        </div>
+    </div>
+<?php } ?>
+
 <?php if (!empty($ativacaoPrePago)) { ?>
     <div class="card">
         <div class="card-header"><h3 class="card-title">Pix de ativação do pré-pago</h3></div>

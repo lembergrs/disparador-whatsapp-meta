@@ -61,8 +61,9 @@ class FinanceiroController extends Controller
 
         $planoAtual = $planoModel->buscar((int) ($usuario['CLI_Plano_DR'] ?? 0)) ?: [];
         $emPrePago = PlanoPrePagoConfigService::ehPrePago($planoAtual);
-        $planosMigracao = $emPrePago && ($usuario['CLI_StatusCadastro'] ?? '') === 'ativo'
-            && ($usuario['CLI_StatusPagamento'] ?? '') === 'pago'
+        $podeCancelarPrePago = $emPrePago && ($usuario['CLI_StatusCadastro'] ?? '') === 'ativo'
+            && ($usuario['CLI_StatusPagamento'] ?? '') === 'pago';
+        $planosMigracao = $podeCancelarPrePago
             ? array_values(array_filter($planos, [Plano::class, 'aceitaMigracaoPrePago']))
             : [];
         $saldoPrePago = $this->podeConsultarCarteira((int) $usuario['CLI_ID'], $planoAtual)
@@ -91,6 +92,7 @@ class FinanceiroController extends Controller
                 'planos' => $planos,
                 'saldoPrePago' => $saldoPrePago,
                 'emPrePago' => $emPrePago,
+                'podeCancelarPrePago' => $podeCancelarPrePago,
                 'planosMigracao' => $planosMigracao,
                 'ofertasPrePago' => $ofertasPrePago,
                 'ativacaoPrePago' => $ativacaoPrePago,
@@ -461,6 +463,30 @@ class FinanceiroController extends Controller
             Session::flash('error', $e->getMessage());
         }catch(\Throwable $e){
             Session::flash('error', 'Erro ao gerar cobrança.');
+        }
+
+        $this->redirect('financeiro');
+    }
+
+    public function solicitarCancelamentoPrePago()
+    {
+        $this->validarCsrfPost();
+        Auth::clienteAdmin();
+        Auth::bloquearAcaoSensivelEmImpersonacao();
+
+        try {
+            $usuario = Auth::usuario();
+            if (($_POST['confirmar_cancelamento'] ?? '') !== '1') {
+                throw new \DomainException('Confirme a solicitação de cancelamento.');
+            }
+            (new \Services\CancelamentoPrePagoService())->solicitar((int) $usuario['CLI_ID'], 'Solicitado pelo cliente.');
+            Auth::atualizarStatusCliente();
+            Session::flash('success', 'Cancelamento solicitado. O saldo será apurado após a conciliação das pendências.');
+        } catch (\DomainException $e) {
+            Session::flash('error', $e->getMessage());
+        } catch (\Throwable $e) {
+            error_log('[financeiro/solicitarCancelamentoPrePago] ' . get_class($e));
+            Session::flash('error', 'Não foi possível solicitar o cancelamento.');
         }
 
         $this->redirect('financeiro');

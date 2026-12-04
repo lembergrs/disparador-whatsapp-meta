@@ -124,6 +124,11 @@ class CreditosPrePagoService
         return $this->movimentarReserva($clienteId, $referencia, 'liberacao:' . $operacao, $centavos, 'liberacao');
     }
 
+    public function baixarDevolucao(int $clienteId, string $reserva, int $centavos): array
+    {
+        return $this->movimentarReserva($clienteId, $reserva, 'reembolso:' . $reserva, $centavos, 'reembolso');
+    }
+
     /**
      * Primitiva interna de migração. O chamador deve suspender os envios, conciliar
      * as reservas e persistir a composição da cobrança nesta mesma transação.

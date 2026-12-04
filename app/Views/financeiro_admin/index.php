@@ -32,6 +32,9 @@ if(!function_exists('nomeCorPlanoAdmin')){
 }
 
 ?>
+<a class="btn btn-outline-secondary mb-3" href="<?= BASE_URL; ?>/index.php?url=financeiroAdmin/cancelamentoPrePago">
+    Cancelamentos pré-pagos
+</a>
 <div class="card">
 
     <div class="card-header">
