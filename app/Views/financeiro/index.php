@@ -109,7 +109,7 @@ $situacaoObrigacao = (string) ($situacaoFinanceira['situacao'] ?? 'regular');
     </div>
 <?php } ?>
 
-<?php if (!empty($podeCancelarPrePago)) { ?>
+<?php if (!empty($prePagoAtivo)) { ?>
     <div class="card">
         <div class="card-header"><h3 class="card-title">Cancelar plano pré-pago</h3></div>
         <div class="card-body">
@@ -238,10 +238,25 @@ $situacaoObrigacao = (string) ($situacaoFinanceira['situacao'] ?? 'regular');
 
 <div class="card mb-3">
     <div class="card-header">
-        <h3 class="card-title">Minha Assinatura</h3>
+        <h3 class="card-title"><?= !empty($emPrePago) ? 'Meu Plano Pré-Pago' : 'Minha Assinatura'; ?></h3>
     </div>
     <div class="card-body">
-        <?php if(!empty($assinaturaAtual)){ ?>
+        <?php if (!empty($emPrePago)) { ?>
+            <div class="row">
+                <div class="col-md-4">
+                    <small class="text-muted d-block">Plano contratado</small>
+                    <strong><?= htmlspecialchars($nomePlanoAtual ?? '', ENT_QUOTES, 'UTF-8'); ?></strong>
+                </div>
+                <div class="col-md-4">
+                    <small class="text-muted d-block">Status</small>
+                    <strong><?= !empty($prePagoAtivo) ? 'Ativo' : 'Sem acesso para envio'; ?></strong>
+                </div>
+                <div class="col-md-4">
+                    <small class="text-muted d-block">Cobrança</small>
+                    <strong>Sem mensalidade</strong>
+                </div>
+            </div>
+        <?php } elseif(!empty($assinaturaAtual)){ ?>
             <div class="row">
                 <div class="col-md-2"><small class="text-muted d-block">Plano contratado</small><strong><?= htmlspecialchars($assinaturaAtual['PLA_Nome']); ?></strong></div>
                 <div class="col-md-2"><small class="text-muted d-block">Ciclo</small><strong><?= htmlspecialchars($assinaturaAtual['ASS_Ciclo']); ?></strong></div>

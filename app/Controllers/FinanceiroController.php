@@ -61,9 +61,9 @@ class FinanceiroController extends Controller
 
         $planoAtual = $planoModel->buscar((int) ($usuario['CLI_Plano_DR'] ?? 0)) ?: [];
         $emPrePago = PlanoPrePagoConfigService::ehPrePago($planoAtual);
-        $podeCancelarPrePago = $emPrePago && ($usuario['CLI_StatusCadastro'] ?? '') === 'ativo'
+        $prePagoAtivo = $emPrePago && ($usuario['CLI_StatusCadastro'] ?? '') === 'ativo'
             && ($usuario['CLI_StatusPagamento'] ?? '') === 'pago';
-        $planosMigracao = $podeCancelarPrePago
+        $planosMigracao = $prePagoAtivo
             ? array_values(array_filter($planos, [Plano::class, 'aceitaMigracaoPrePago']))
             : [];
         $saldoPrePago = $this->podeConsultarCarteira((int) $usuario['CLI_ID'], $planoAtual)
@@ -92,7 +92,8 @@ class FinanceiroController extends Controller
                 'planos' => $planos,
                 'saldoPrePago' => $saldoPrePago,
                 'emPrePago' => $emPrePago,
-                'podeCancelarPrePago' => $podeCancelarPrePago,
+                'prePagoAtivo' => $prePagoAtivo,
+                'nomePlanoAtual' => $planoAtual['PLA_Nome'] ?? '',
                 'planosMigracao' => $planosMigracao,
                 'ofertasPrePago' => $ofertasPrePago,
                 'ativacaoPrePago' => $ativacaoPrePago,
