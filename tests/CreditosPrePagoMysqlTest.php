@@ -358,3 +358,22 @@ conferir($s->saldo(3)['disponivel'], (int) $apurado['PPC_SaldoApuradoCentavos'])
 conferir(0, $s->saldo(3)['reservado']);
 conferir($apurado, $cancelamentos->apurar(3));
 echo "OK: suspensão, conciliação de Pix e tentativas, e apuração idempotente do saldo de cancelamento.\n";
+
+$db->exec(file_get_contents(__DIR__ . '/../database/migrations/20261204_create_pre_pago_abatimentos.sql'));
+$financeiro = new Models\FinanceiroTransacao();
+$financeiro->executar(function () use ($s) {
+    conferir(['credito_centavos'=>700,'a_pagar_centavos'=>0], $s->abaterMensalidade(2, 8001, 700));
+    conferir(['credito_centavos'=>700,'a_pagar_centavos'=>0], $s->abaterMensalidade(2, 8001, 700));
+});
+$db->beginTransaction();
+conferir(['credito_centavos'=>300,'a_pagar_centavos'=>200], $s->abaterMensalidade(2, 8002, 500));
+$db->rollBack();
+conferir(['disponivel'=>300,'reservado'=>0], $s->saldo(2));
+$financeiro->executar(function () use ($s) {
+    conferir(['credito_centavos'=>300,'a_pagar_centavos'=>200], $s->abaterMensalidade(2, 8002, 500));
+    rejeitar(fn () => $s->abaterMensalidade(2, 8002, 501));
+    conferir(['credito_centavos'=>0,'a_pagar_centavos'=>500], $s->abaterMensalidade(2, 8003, 500));
+});
+conferir(['disponivel'=>0,'reservado'=>0], $s->saldo(2));
+conferir(2, (int) $db->query("SELECT COUNT(*) FROM creditos_movimentacoes WHERE CLI_ID=2 AND CRM_Tipo='mensalidade'")->fetchColumn());
+echo "OK: abatimento pós-desconto, esgotamento, idempotência e rollback.\n";

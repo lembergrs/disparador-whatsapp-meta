@@ -124,6 +124,47 @@ class CreditosPrePagoService
         return $this->movimentarReserva($clienteId, $referencia, 'liberacao:' . $operacao, $centavos, 'liberacao');
     }
 
+    /**
+     * Primitiva interna de migração. O chamador deve suspender os envios, conciliar
+     * as reservas e persistir a composição da cobrança nesta mesma transação.
+     */
+    public function abaterMensalidade(int $clienteId, int $cobrancaId, int $valorAposDescontos): array
+    {
+        if (!$this->db->inTransaction()) {
+            throw new LogicException('O abatimento exige a transação da cobrança.');
+        }
+        if ($clienteId <= 0 || $cobrancaId <= 0 || $valorAposDescontos < 0) {
+            throw new DomainException('Dados inválidos para o abatimento pré-pago.');
+        }
+
+        $carteira = $this->executar('SELECT * FROM creditos_clientes WHERE CLI_ID = ? FOR UPDATE',
+            [$clienteId])->fetch(PDO::FETCH_ASSOC);
+        $anterior = $this->executar('SELECT * FROM pre_pago_abatimentos WHERE COB_ID = ? FOR UPDATE',
+            [$cobrancaId])->fetch(PDO::FETCH_ASSOC);
+        if ($anterior) {
+            if ((int) $anterior['CLI_ID'] !== $clienteId || (int) $anterior['PPA_ValorAntesCentavos'] !== $valorAposDescontos) {
+                throw new DomainException('A cobrança já possui abatimento com composição divergente.');
+            }
+            $credito = (int) $anterior['PPA_CreditoCentavos'];
+            return ['credito_centavos' => $credito, 'a_pagar_centavos' => $valorAposDescontos - $credito];
+        }
+
+        if ((int) ($carteira['CRC_ReservadoCentavos'] ?? 0) > 0) {
+            throw new DomainException('Concilie as reservas antes de usar créditos na mensalidade.');
+        }
+        $credito = min($valorAposDescontos, (int) ($carteira['CRC_DisponivelCentavos'] ?? 0));
+        if ($credito > 0) {
+            $referencia = 'mensalidade:' . $cobrancaId;
+            $this->reservar($clienteId, $referencia, $credito);
+            $this->movimentarReserva($clienteId, $referencia, $referencia, $credito, 'mensalidade');
+        }
+
+        $this->executar('INSERT INTO pre_pago_abatimentos (COB_ID, CLI_ID, PPA_ValorAntesCentavos, PPA_CreditoCentavos)
+            VALUES (?, ?, ?, ?)', [$cobrancaId, $clienteId, $valorAposDescontos, $credito]);
+
+        return ['credito_centavos' => $credito, 'a_pagar_centavos' => $valorAposDescontos - $credito];
+    }
+
     private function movimentarReserva(int $clienteId, string $referencia, string $chave, int $valor, string $tipo): array
     {
         if ($clienteId <= 0 || $valor <= 0 || !preg_match('/^[!-~]{1,191}$/D', $referencia)
@@ -172,7 +213,7 @@ class CreditosPrePagoService
                 }
                 $novoDisponivel = $disponivel + ($tipo === 'liberacao' ? $valor : 0);
                 $novoReservado = $reservado - $valor;
-                $campo = $tipo === 'debito' ? 'CRV_ConsumidoCentavos' : 'CRV_LiberadoCentavos';
+                $campo = $tipo === 'liberacao' ? 'CRV_LiberadoCentavos' : 'CRV_ConsumidoCentavos';
                 $this->executar("UPDATE creditos_reservas SET CRV_PendenteCentavos = CRV_PendenteCentavos - ?, $campo = $campo + ? WHERE CRV_ID = ?", [$valor, $valor, $reservaId]);
             }
             $this->executar('INSERT INTO creditos_movimentacoes (CLI_ID, CRM_ChaveIdempotencia, CRM_Tipo, CRM_ValorCentavos, CRM_DisponivelAntes, CRM_DisponivelDepois, CRM_ReservadoAntes, CRM_ReservadoDepois, CRM_Referencia) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)', [$clienteId, $chave, $tipo, $valor, $disponivel, $novoDisponivel, $reservado, $novoReservado, $referencia]);
@@ -190,7 +231,7 @@ class CreditosPrePagoService
                 } else {
                     $retorno = $tipo === 'liberacao' ? $quantia : 0;
                     $stmt = $this->executar('UPDATE creditos_recargas SET REC_ReservadoCentavos = REC_ReservadoCentavos - ?, REC_DisponivelCentavos = REC_DisponivelCentavos + ? WHERE REC_ID = ? AND REC_ReservadoCentavos >= ?', [$quantia, $retorno, $id, $quantia]);
-                    $campo = $tipo === 'debito' ? 'CRL_ConsumidoCentavos' : 'CRL_LiberadoCentavos';
+                    $campo = $tipo === 'liberacao' ? 'CRL_LiberadoCentavos' : 'CRL_ConsumidoCentavos';
                     $this->executar("UPDATE creditos_reservas_lotes SET CRL_PendenteCentavos = CRL_PendenteCentavos - ?, $campo = $campo + ? WHERE CRV_ID = ? AND REC_ID = ?", [$quantia, $quantia, $reservaId, $id]);
                 }
                 if ($stmt->rowCount() !== 1) {
