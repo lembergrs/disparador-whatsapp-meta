@@ -82,6 +82,109 @@ class CreditosPrePagoService
         }
     }
 
+
+    public function reservar(int $clienteId, string $referencia, int $centavos): array
+    {
+        return $this->movimentarReserva($clienteId, $referencia, 'reserva:' . $referencia, $centavos, 'reserva');
+    }
+
+    public function debitarReserva(int $clienteId, string $referencia, string $tentativa, int $centavos): array
+    {
+        return $this->movimentarReserva($clienteId, $referencia, 'debito:' . $tentativa, $centavos, 'debito');
+    }
+
+    public function liberarReserva(int $clienteId, string $referencia, string $operacao, int $centavos): array
+    {
+        return $this->movimentarReserva($clienteId, $referencia, 'liberacao:' . $operacao, $centavos, 'liberacao');
+    }
+
+    private function movimentarReserva(int $clienteId, string $referencia, string $chave, int $valor, string $tipo): array
+    {
+        if ($clienteId <= 0 || $valor <= 0 || !preg_match('/^[!-~]{1,191}$/D', $referencia)
+            || !preg_match('/^[!-~]{1,191}$/D', $chave)) {
+            throw new DomainException('Movimentacao invalida.');
+        }
+        if ($this->db->inTransaction()) {
+            throw new LogicException('Transacao externa nao suportada.');
+        }
+        $this->db->beginTransaction();
+        try {
+            $carteira = $this->executar('SELECT * FROM creditos_clientes WHERE CLI_ID = ? FOR UPDATE', [$clienteId])->fetch(PDO::FETCH_ASSOC);
+            if (!$carteira) {
+                throw new DomainException('Carteira inexistente ou sem saldo.');
+            }
+            $anterior = $this->executar('SELECT * FROM creditos_movimentacoes WHERE CLI_ID = ? AND CRM_ChaveIdempotencia = ?', [$clienteId, $chave])->fetch(PDO::FETCH_ASSOC);
+            if ($anterior) {
+                if ($anterior['CRM_Tipo'] !== $tipo || $anterior['CRM_Referencia'] !== $referencia || (int) $anterior['CRM_ValorCentavos'] !== $valor) {
+                    throw new DomainException('Chave de idempotencia com dados divergentes.');
+                }
+                $this->db->commit();
+                return ['aplicado' => false, 'movimento_id' => (int) $anterior['CRM_ID']];
+            }
+            $disponivel = (int) $carteira['CRC_DisponivelCentavos'];
+            $reservado = (int) $carteira['CRC_ReservadoCentavos'];
+            $reserva = $this->executar('SELECT * FROM creditos_reservas WHERE CLI_ID = ? AND CRV_Referencia = ? FOR UPDATE', [$clienteId, $referencia])->fetch(PDO::FETCH_ASSOC);
+            if ($tipo === 'reserva') {
+                if ($reserva || $disponivel < $valor || $reservado > PHP_INT_MAX - $valor) {
+                    throw new DomainException('Reserva existente ou saldo insuficiente.');
+                }
+                $this->executar('INSERT INTO creditos_reservas (CLI_ID, CRV_Referencia, CRV_ValorCentavos, CRV_PendenteCentavos) VALUES (?, ?, ?, ?)', [$clienteId, $referencia, $valor, $valor]);
+                $reservaId = (int) $this->db->lastInsertId();
+                $lotes = $this->executar('SELECT REC_ID, REC_DisponivelCentavos AS saldo FROM creditos_recargas WHERE CLI_ID = ? AND REC_DisponivelCentavos > 0 ORDER BY REC_DataPagamento, REC_ID FOR UPDATE', [$clienteId])->fetchAll(PDO::FETCH_ASSOC);
+                $novoDisponivel = $disponivel - $valor;
+                $novoReservado = $reservado + $valor;
+            } else {
+                if (!$reserva || (int) $reserva['CRV_PendenteCentavos'] < $valor || $reservado < $valor) {
+                    throw new DomainException('Saldo reservado insuficiente.');
+                }
+                $reservaId = (int) $reserva['CRV_ID'];
+                $lotes = $this->executar('SELECT l.REC_ID, l.CRL_PendenteCentavos AS saldo FROM creditos_reservas_lotes l JOIN creditos_recargas r ON r.REC_ID = l.REC_ID WHERE l.CRV_ID = ? AND r.CLI_ID = ? AND l.CRL_PendenteCentavos > 0 ORDER BY r.REC_DataPagamento, r.REC_ID FOR UPDATE', [$reservaId, $clienteId])->fetchAll(PDO::FETCH_ASSOC);
+                if ($tipo === 'liberacao' && $disponivel > PHP_INT_MAX - $valor) {
+                    throw new DomainException('Limite monetario excedido.');
+                }
+                $novoDisponivel = $disponivel + ($tipo === 'liberacao' ? $valor : 0);
+                $novoReservado = $reservado - $valor;
+                $campo = $tipo === 'debito' ? 'CRV_ConsumidoCentavos' : 'CRV_LiberadoCentavos';
+                $this->executar("UPDATE creditos_reservas SET CRV_PendenteCentavos = CRV_PendenteCentavos - ?, $campo = $campo + ? WHERE CRV_ID = ?", [$valor, $valor, $reservaId]);
+            }
+            $this->executar('INSERT INTO creditos_movimentacoes (CLI_ID, CRM_ChaveIdempotencia, CRM_Tipo, CRM_ValorCentavos, CRM_DisponivelAntes, CRM_DisponivelDepois, CRM_ReservadoAntes, CRM_ReservadoDepois, CRM_Referencia) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)', [$clienteId, $chave, $tipo, $valor, $disponivel, $novoDisponivel, $reservado, $novoReservado, $referencia]);
+            $movimentoId = (int) $this->db->lastInsertId();
+            $restante = $valor;
+            foreach ($lotes as $lote) {
+                if ($restante === 0) {
+                    break;
+                }
+                $quantia = min($restante, (int) $lote['saldo']);
+                $id = (int) $lote['REC_ID'];
+                if ($tipo === 'reserva') {
+                    $stmt = $this->executar('UPDATE creditos_recargas SET REC_DisponivelCentavos = REC_DisponivelCentavos - ?, REC_ReservadoCentavos = REC_ReservadoCentavos + ? WHERE REC_ID = ? AND REC_DisponivelCentavos >= ?', [$quantia, $quantia, $id, $quantia]);
+                    $this->executar('INSERT INTO creditos_reservas_lotes (CRV_ID, REC_ID, CRL_ValorCentavos, CRL_PendenteCentavos) VALUES (?, ?, ?, ?)', [$reservaId, $id, $quantia, $quantia]);
+                } else {
+                    $retorno = $tipo === 'liberacao' ? $quantia : 0;
+                    $stmt = $this->executar('UPDATE creditos_recargas SET REC_ReservadoCentavos = REC_ReservadoCentavos - ?, REC_DisponivelCentavos = REC_DisponivelCentavos + ? WHERE REC_ID = ? AND REC_ReservadoCentavos >= ?', [$quantia, $retorno, $id, $quantia]);
+                    $campo = $tipo === 'debito' ? 'CRL_ConsumidoCentavos' : 'CRL_LiberadoCentavos';
+                    $this->executar("UPDATE creditos_reservas_lotes SET CRL_PendenteCentavos = CRL_PendenteCentavos - ?, $campo = $campo + ? WHERE CRV_ID = ? AND REC_ID = ?", [$quantia, $quantia, $reservaId, $id]);
+                }
+                if ($stmt->rowCount() !== 1) {
+                    throw new LogicException('Inconsistencia no saldo do lote.');
+                }
+                $this->executar('INSERT INTO creditos_movimentacoes_lotes (CRM_ID, REC_ID, CML_ValorCentavos) VALUES (?, ?, ?)', [$movimentoId, $id, $quantia]);
+                $restante -= $quantia;
+            }
+            if ($restante !== 0) {
+                throw new LogicException('Saldo da carteira divergente dos lotes.');
+            }
+            $this->executar('UPDATE creditos_clientes SET CRC_DisponivelCentavos = ?, CRC_ReservadoCentavos = ? WHERE CLI_ID = ?', [$novoDisponivel, $novoReservado, $clienteId]);
+            $this->db->commit();
+            return ['aplicado' => true, 'movimento_id' => $movimentoId];
+        } catch (\Throwable $e) {
+            if ($this->db->inTransaction()) {
+                $this->db->rollBack();
+            }
+            throw $e;
+        }
+    }
+
     private function executar(string $sql, array $parametros): \PDOStatement
     {
         $stmt = $this->db->prepare($sql);
