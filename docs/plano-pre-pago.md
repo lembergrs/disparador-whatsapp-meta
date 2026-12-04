@@ -30,3 +30,14 @@ Cobrança Pix confirmada deve ser validada por identidade, valor e finalidade; e
 
 ## Pendências de implementação
 Valores comerciais definitivos, tratamento fiscal de recargas e abatimentos, política de descontos promocionais na migração, tratamento de reações e demais operações não textuais. Validar origem de eventos de coexistência no código e em testes reais. Nenhuma mudança de produção autorizada por esta especificação.
+
+## Estado da branch de desenvolvimento
+
+- A carteira, os lotes FIFO e as operações de reserva, débito e liberação foram implementados. O fluxo de tentativas registra o resultado da chamada externa, preserva o preço unitário da operação e retém o encerramento enquanto houver resultado incerto.
+- O fluxo Pix interno preserva a composição original por cobrança e valida valor, cliente Asaas, referência e meio de pagamento antes da liquidação. Nenhuma rota de contratação pré-paga foi publicada. A homologação do Asaas deve validar o formato dos eventos e o cenário de criação externa com resposta perdida.
+- A gestão de usuários considera as vagas adquiridas, registra a primeira ocupação na entrada ou reativação e preserva esse registro durante a reutilização. A devolução de vagas ainda requer o fluxo de reembolso.
+- A emissão manual da NFS-e recebe a discriminação editável, sugere a composição do Pix e persiste a descrição efetiva na reserva de processamento. Uma DPS já reservada conserva o texto utilizado.
+- A integração de tentativas com disparos manuais, campanhas, conversas e Partner API permanece pendente. Devem ser identificadas as chamadas reais à Meta e a recuperação de tentativas interrompidas, com exclusão do lançamento no consumo recorrente para envios pré-pagos.
+- Também estão pendentes o cancelamento com conciliação de reservas, a devolução de saldo e vagas, a migração com abatimento, a contratação pós-trial, o extrato e a homologação ponta a ponta.
+
+O teste de integração usa MariaDB/MySQL descartável, vazio e com prefixo `test_pre_pago_`. Execute `php tests/CreditosPrePagoMysqlTest.php` com `PRE_PAGO_TEST_DSN`, `PRE_PAGO_TEST_USER` e `PRE_PAGO_TEST_PASSWORD`. O teste usa um gateway Asaas simulado.

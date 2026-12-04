@@ -107,10 +107,10 @@ class CreditosPrePagoService
             || !preg_match('/^[!-~]{1,191}$/D', $chave)) {
             throw new DomainException('Movimentacao invalida.');
         }
-        if ($this->db->inTransaction()) {
-            throw new LogicException('Transacao externa nao suportada.');
+        $transacaoPropria = !$this->db->inTransaction();
+        if ($transacaoPropria) {
+            $this->db->beginTransaction();
         }
-        $this->db->beginTransaction();
         try {
             $carteira = $this->executar('SELECT * FROM creditos_clientes WHERE CLI_ID = ? FOR UPDATE', [$clienteId])->fetch(PDO::FETCH_ASSOC);
             if (!$carteira) {
@@ -121,7 +121,9 @@ class CreditosPrePagoService
                 if ($anterior['CRM_Tipo'] !== $tipo || $anterior['CRM_Referencia'] !== $referencia || (int) $anterior['CRM_ValorCentavos'] !== $valor) {
                     throw new DomainException('Chave de idempotencia com dados divergentes.');
                 }
-                $this->db->commit();
+                if ($transacaoPropria) {
+                    $this->db->commit();
+                }
                 return ['aplicado' => false, 'movimento_id' => (int) $anterior['CRM_ID']];
             }
             $disponivel = (int) $carteira['CRC_DisponivelCentavos'];
@@ -178,10 +180,12 @@ class CreditosPrePagoService
                 throw new LogicException('Saldo da carteira divergente dos lotes.');
             }
             $this->executar('UPDATE creditos_clientes SET CRC_DisponivelCentavos = ?, CRC_ReservadoCentavos = ? WHERE CLI_ID = ?', [$novoDisponivel, $novoReservado, $clienteId]);
-            $this->db->commit();
+            if ($transacaoPropria) {
+                $this->db->commit();
+            }
             return ['aplicado' => true, 'movimento_id' => $movimentoId];
         } catch (\Throwable $e) {
-            if ($this->db->inTransaction()) {
+            if ($transacaoPropria && $this->db->inTransaction()) {
                 $this->db->rollBack();
             }
             throw $e;

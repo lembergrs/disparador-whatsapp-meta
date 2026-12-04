@@ -214,3 +214,33 @@ $limites->reativar(3, 4, $usuarios);
 conferir(4, $usuarios->contarAtivosPorCliente(3));
 conferir(2, (int) $db->query('SELECT COUNT(*) FROM pre_pago_vagas WHERE CLI_ID = 3 AND PPV_PrimeiraOcupacaoEm IS NOT NULL')->fetchColumn());
 echo "OK: limite de usuários, primeira ocupação e reativação em vaga adicional.\n";
+
+foreach (explode(';', file_get_contents(__DIR__ . '/../database/migrations/20261204_create_pre_pago_tentativas.sql')) as $sql) {
+    if (trim($sql) !== '') {
+        $db->exec($sql);
+    }
+}
+$envios = new Services\EnvioPrePagoService();
+$envios->reservar(3, 'campanha:10', 100);
+conferir(['disponivel'=>2051, 'reservado'=>300], $s->saldo(3));
+$envios->reservar(3, 'campanha:10', 100);
+rejeitar(fn () => $envios->reservar(3, 'campanha:10', 99));
+rejeitar(fn () => $envios->reservar(3, 'campanha:11', 686));
+$db->exec('UPDATE planos SET PLA_DisparoCentavos = 5 WHERE PLA_ID = 10');
+conferir(true, $envios->iniciarTentativa(3, 'campanha:10', 'fila:177')['nova']);
+conferir(false, $envios->iniciarTentativa(3, 'campanha:10', 'fila:177')['nova']);
+conferir('em_transito', $envios->iniciarTentativa(3, 'campanha:10', 'fila:177')['status']);
+conferir(['disponivel'=>2051, 'reservado'=>297], $s->saldo(3));
+$envios->registrarResultado(3, 'fila:177', 'recusada');
+conferir('recusada', $envios->iniciarTentativa(3, 'campanha:10', 'fila:177')['status']);
+
+$envios->iniciarTentativa(3, 'campanha:10', 'fila:178');
+$envios->registrarResultado(3, 'fila:178', 'incerta');
+rejeitar(fn () => $envios->encerrar(3, 'campanha:10'));
+$envios->registrarResultado(3, 'fila:178', 'aceita', 'wamid.teste');
+conferir('wamid.teste', $envios->iniciarTentativa(3, 'campanha:10', 'fila:178')['message_id']);
+$envios->encerrar(3, 'campanha:10');
+$envios->encerrar(3, 'campanha:10');
+rejeitar(fn () => $envios->iniciarTentativa(3, 'campanha:10', 'fila:179'));
+conferir(['disponivel'=>2345, 'reservado'=>0], $s->saldo(3));
+echo "OK: reserva integral, preço congelado, tentativa única, falha cobrada e liberação do saldo não utilizado.\n";
