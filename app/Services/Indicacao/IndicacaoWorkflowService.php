@@ -21,12 +21,12 @@ class IndicacaoWorkflowService
     private $indicacaoService;
 
     public function __construct(
-        PDO $db = null,
-        IndicacaoCodigoService $codigos = null,
-        IndicacaoCampanha $campanhas = null,
-        Indicacao $indicacoes = null,
-        Cliente $clientes = null,
-        IndicacaoService $indicacaoService = null
+        ?PDO $db = null,
+        ?IndicacaoCodigoService $codigos = null,
+        ?IndicacaoCampanha $campanhas = null,
+        ?Indicacao $indicacoes = null,
+        ?Cliente $clientes = null,
+        ?IndicacaoService $indicacaoService = null
     ) {
         $this->db = $db ?: Database::getInstance();
         $this->campanhas = $campanhas ?: new IndicacaoCampanha($this->db);

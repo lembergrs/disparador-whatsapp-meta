@@ -8,7 +8,7 @@ use PDO;
 class IndicacaoAdminReadService
 {
     private $db;
-    public function __construct(PDO $db=null){$this->db=$db?:Database::getInstance();}
+    public function __construct(?PDO $db=null){$this->db=$db?:Database::getInstance();}
 
     public function obter(): array
     {
