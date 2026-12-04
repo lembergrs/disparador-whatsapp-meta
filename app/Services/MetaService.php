@@ -19,6 +19,15 @@ class MetaService
 
 
     private bool $origemCentralConversas = false;
+    private ?string $referenciaDisparoManual = null;
+    private bool $debitoPrePago = false;
+
+    public function peloDisparoManual(int $itemId): self
+    {
+        $this->referenciaDisparoManual = 'disparo-manual:' . $itemId;
+        $this->debitoPrePago = false;
+        return $this;
+    }
 
     public function pelaCentralDeConversas(): self
     {
@@ -28,7 +37,7 @@ class MetaService
 
     private function executarEnvioMensagem($curl, array $payload)
     {
-        if (!$this->origemCentralConversas) {
+        if (!$this->origemCentralConversas && $this->referenciaDisparoManual === null) {
             return curl_exec($curl);
         }
 
@@ -37,7 +46,8 @@ class MetaService
         $retorno = (new EnvioCentralPrePagoService())->executar((int) $this->conta['CLI_ID'], static function () use ($curl) {
             $corpo = curl_exec($curl);
             return ['corpo' => $corpo, 'http_code' => (int) curl_getinfo($curl, CURLINFO_HTTP_CODE)];
-        });
+        }, $this->referenciaDisparoManual);
+        $this->debitoPrePago = !empty($retorno['pre_pago']);
 
         return $retorno['corpo'];
     }
@@ -1437,6 +1447,9 @@ class MetaService
             ];
         }
 
+        if ($this->debitoPrePago) {
+            $retorno['pre_pago'] = true;
+        }
         $retorno['http_code'] = $httpCode;
         $retorno['raw_response'] = $response;
         $retorno['payload'] = $payload;

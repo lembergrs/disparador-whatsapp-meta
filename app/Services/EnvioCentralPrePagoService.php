@@ -11,7 +11,7 @@ final class EnvioCentralPrePagoService
      * Executa uma chamada já preparada e registra uma tentativa por envio da central.
      * O retorno do transporte contém o corpo bruto e o status HTTP.
      */
-    public function executar(int $clienteId, callable $transporte): array
+    public function executar(int $clienteId, callable $transporte, ?string $referencia = null): array
     {
         $cliente = (new Cliente())->buscar($clienteId);
         $plano = (new Plano())->buscar((int) ($cliente['CLI_Plano_DR'] ?? 0)) ?: [];
@@ -19,11 +19,18 @@ final class EnvioCentralPrePagoService
             return $transporte();
         }
 
-        $referencia = 'central:' . bin2hex(random_bytes(16));
+        $referencia ??= 'central:' . bin2hex(random_bytes(16));
         $envios = new EnvioPrePagoService();
         $inicio = $envios->iniciarEnvioUnitario($clienteId, $referencia);
         if (!$inicio['nova']) {
-            throw new \LogicException('A tentativa da Central de Conversas já foi iniciada.');
+            if ($inicio['status'] === 'aceita') {
+                return ['corpo' => json_encode(['messages' => [['id' => $inicio['message_id']]]]),
+                    'http_code' => 200, 'pre_pago' => true];
+            }
+            throw new \DomainException($inicio['status'] === 'recusada'
+                ? 'A Meta já recusou esta tentativa.'
+                : 'Esta tentativa aguarda conciliação com a Meta.');
+
         }
 
         try {
@@ -45,6 +52,6 @@ final class EnvioCentralPrePagoService
             $envios->registrarResultado($clienteId, $referencia, 'incerta');
         }
 
-        return $retorno;
+        return $retorno + ['pre_pago' => true];
     }
 }

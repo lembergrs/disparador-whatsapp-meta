@@ -297,3 +297,16 @@ $db->exec("UPDATE planos SET PLA_DisparoCentavos = 1000000 WHERE PLA_ID = 10");
 rejeitar(fn () => $central->executar(3, fn () => $responder(200, '{}')));
 conferir(4, $chamadasCentral);
 echo "OK: envio na Central de Conversas, recusa, resposta incerta e bloqueio por saldo.\n";
+
+$db->exec("UPDATE planos SET PLA_DisparoCentavos = 5 WHERE PLA_ID = 10");
+$saldoManual = $s->saldo(3)['disponivel'];
+$aceite = $central->executar(3, fn () => $responder(200, '{"messages":[{"id":"wamid.manual"}]}'), 'disparo-manual:10');
+$replay = $central->executar(3, fn () => throw new LogicException('O envio já foi aceito.'), 'disparo-manual:10');
+conferir(true, $aceite['pre_pago']);
+conferir('wamid.manual', json_decode($replay['corpo'], true)['messages'][0]['id']);
+$central->executar(3, fn () => $responder(400, '{"error":{"message":"Recusa de teste"}}'), 'disparo-manual:11');
+rejeitar(fn () => $central->executar(3, fn () => throw new LogicException('O envio já foi recusado.'), 'disparo-manual:11'));
+$central->executar(3, fn () => $responder(0, false), 'disparo-manual:12');
+rejeitar(fn () => $central->executar(3, fn () => throw new LogicException('O envio é incerto.'), 'disparo-manual:12'));
+conferir(['disponivel'=>$saldoManual - 15, 'reservado'=>0], $s->saldo(3));
+echo "OK: retomada de disparo manual sem reenviar ou duplicar o débito.\n";

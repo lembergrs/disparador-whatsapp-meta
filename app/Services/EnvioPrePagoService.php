@@ -30,7 +30,11 @@ final class EnvioPrePagoService
     public function iniciarEnvioUnitario(int $clienteId, string $referencia): array
     {
         return $this->transacao->executar(function () use ($clienteId, $referencia) {
-            $this->reservar($clienteId, $referencia, 1);
+            $this->validarReferencia($referencia);
+            $this->bloquearClienteAtivo($clienteId);
+            if (!$this->buscarOperacao($clienteId, $referencia)) {
+                $this->reservar($clienteId, $referencia, 1);
+            }
             return $this->iniciarTentativa($clienteId, $referencia, $referencia);
         });
     }

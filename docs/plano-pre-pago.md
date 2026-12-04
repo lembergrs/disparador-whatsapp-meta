@@ -39,7 +39,8 @@ Definir valores comerciais definitivos antes da publicação. Validar origem de 
 - A gestão de usuários considera as vagas adquiridas, registra a primeira ocupação na entrada ou reativação e preserva esse registro durante a reutilização. A devolução de vagas ainda requer o fluxo de reembolso.
 - A emissão manual da NFS-e recebe a discriminação editável, sugere a composição do Pix e persiste a descrição efetiva na reserva de processamento. Uma DPS já reservada conserva o texto utilizado.
 - A Central de Conversas debita uma tentativa por chamada de envio ao WhatsApp, depois das validações locais, incluindo texto, template, mídia e reações. Upload isolado e eventos recebidos não passam pelo débito. Respostas ambíguas permanecem para conciliação.
-- A integração com disparos manuais e campanhas ainda está pendente. A recuperação deve preservar as chaves de tentativa e excluir esses envios do consumo recorrente.
+- A fila de disparos manuais usa uma referência estável por item. A recuperação reaproveita a confirmação já registrada e bloqueia novo envio automático quando houver recusa registrada ou resultado incerto. Envios debitados na carteira ficam fora do consumo recorrente.
+- A integração com campanhas e a revisão dos caminhos de disparo que não passam pela fila ainda estão pendentes.
 - O extrato do cliente pré-pago apresenta os saldos e a paginação por movimento.
 - Também estão pendentes o cancelamento com conciliação de reservas, a devolução de saldo e vagas, a migração com abatimento, a contratação pós-trial, o acesso ao histórico após migração e a homologação ponta a ponta.
 
