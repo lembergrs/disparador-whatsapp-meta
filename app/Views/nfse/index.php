@@ -134,6 +134,10 @@ $nfseDescricaoPreview = trim((string) ($nfseFiscalPreview['descricao_servico'] ?
                     </button>
                 </div>
             </div>
+            <div class="form-group mt-3 mb-1">
+                <label for="nfse_discriminacao">Discriminação da NFS-e</label>
+                <textarea name="discriminacao" id="nfse_discriminacao" class="form-control" rows="2" maxlength="500"></textarea>
+            </div>
             <small class="form-text text-muted">A aptidão fiscal, o vínculo cliente/cobrança e o status pago serão validados novamente no servidor antes de qualquer chamada à API.</small>
         </form>
 
@@ -277,6 +281,7 @@ document.addEventListener('DOMContentLoaded', function(){
     var cobrancasPorCliente = <?= $cobrancasElegiveisJson ?: '{}'; ?>;
     var clienteSelect = document.getElementById('nfse_cliente_id');
     var cobrancaSelect = document.getElementById('nfse_cobranca_id');
+    var discriminacao = document.getElementById('nfse_discriminacao');
     var emitirBtn = document.getElementById('nfse_emitir_btn');
     var aptidaoBox = document.getElementById('nfse_aptidao');
     var form = clienteSelect ? clienteSelect.closest('form') : null;
@@ -289,6 +294,7 @@ document.addEventListener('DOMContentLoaded', function(){
         cobrancaSelect.appendChild(option);
         cobrancaSelect.value = '';
         cobrancaSelect.disabled = true;
+        if(discriminacao){ discriminacao.value = ''; }
         atualizarEstadoBotaoEmissao();
     }
 
@@ -303,6 +309,7 @@ document.addEventListener('DOMContentLoaded', function(){
         cobrancas.forEach(function(cobranca){
             var option = document.createElement('option');
             option.value = String(cobranca.COB_ID || '');
+            option.dataset.discriminacao = String(cobranca.discriminacao || '');
             option.textContent = String(cobranca.descricao || ('Cobrança #' + option.value));
             cobrancaSelect.appendChild(option);
         });
@@ -335,7 +342,10 @@ document.addEventListener('DOMContentLoaded', function(){
     if(clienteSelect && cobrancaSelect){
         limparCobrancas('Selecione um cliente primeiro');
         clienteSelect.addEventListener('change', atualizarCobrancasPorCliente);
-        cobrancaSelect.addEventListener('change', atualizarEstadoBotaoEmissao);
+        cobrancaSelect.addEventListener('change', function(){
+            if(discriminacao){ discriminacao.value = cobrancaSelect.selectedOptions[0]?.dataset.discriminacao || ''; }
+            atualizarEstadoBotaoEmissao();
+        });
     }
 
     if(form && emitirBtn){

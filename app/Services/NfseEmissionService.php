@@ -37,7 +37,7 @@ class NfseEmissionService
         $this->mapper = $mapper ?: new NfseApiResponseMapper();
     }
 
-    public function emitirManual($clienteId, $cobrancaId, array $admin = [])
+    public function emitirManual($clienteId, $cobrancaId, array $admin = [], ?string $discriminacao = null)
     {
         if(($admin['nivel'] ?? '') !== 'admin'){
             throw new \RuntimeException('Apenas administradores podem emitir NFS-e manualmente.');
@@ -58,6 +58,13 @@ class NfseEmissionService
             throw new \InvalidArgumentException('A emissão manual de NFS-e exige cobrança com valor positivo.');
         }
 
+        $discriminacao = trim($discriminacao ?? '');
+        if ($discriminacao !== '' && (!mb_check_encoding($discriminacao, 'UTF-8')
+            || mb_strlen($discriminacao, 'UTF-8') > 500
+            || preg_match('/[\x00-\x08\x0B\x0C\x0E-\x1F]/', $discriminacao))) {
+            throw new \InvalidArgumentException('Informe uma discriminação válida com até 500 caracteres.');
+        }
+
         $contextoFiscalAtual = $this->contextoFiscalAtual();
         $emissao = $this->emissoes->criarOuBuscarPorCobranca($cobranca, [
             'status' => NfseEmissao::STATUS_PENDENTE_DADOS,
@@ -76,6 +83,21 @@ class NfseEmissionService
             return ['sucesso' => false, 'emissao' => $emissao, 'tipo' => 'status_bloqueado', 'mensagem' => $bloqueio];
         }
 
+        if ($discriminacao === '' && empty($emissao['NFE_NumDps'])
+            && empty($emissao['NFE_DescricaoServicoSnapshot'])
+            && ($cobranca['COB_Origem'] ?? '') === \Models\PagamentoPrePago::ORIGEM) {
+            $pagamento = (new \Models\PagamentoPrePago())->buscar((int) $cobrancaId);
+            $discriminacao = trim((string) ($pagamento['PPP_Discriminacao'] ?? ''));
+        }
+
+        $descricaoEdicao = $discriminacao !== '' ? $discriminacao : null;
+        if (!empty($emissao['NFE_NumDps']) && $descricaoEdicao !== null) {
+            if ($descricaoEdicao !== ($emissao['NFE_DescricaoServicoSnapshot'] ?? '')) {
+                throw new \DomainException('A discriminação fica vinculada à DPS após a reserva.');
+            }
+            $descricaoEdicao = null;
+        }
+
         $aptidao = $this->aptidao->validarCliente($cliente);
         if(empty($aptidao['apto'])){
             $this->emissoes->atualizarStatus((int) $emissao['NFE_ID'], NfseEmissao::STATUS_PENDENTE_DADOS, [
@@ -88,7 +110,11 @@ class NfseEmissionService
         }
 
         try{
-            $snapshotFiscal = $this->builder->validarParametrosFiscaisConfigurados($emissao);
+            $contextoFiscal = $emissao;
+            if ($descricaoEdicao !== null) {
+                $contextoFiscal['NFE_DescricaoServicoSnapshot'] = $descricaoEdicao;
+            }
+            $snapshotFiscal = $this->builder->validarParametrosFiscaisConfigurados($contextoFiscal);
         }catch(\Throwable $e){
             $resultadoBloqueio = [
                 'sucesso' => false,
@@ -109,17 +135,22 @@ class NfseEmissionService
             return ['sucesso' => false, 'emissao' => $emissao, 'tipo' => 'configuracao_fiscal_incompleta', 'mensagem' => $e->getMessage()];
         }
 
-        $this->emissoes->prepararSnapshotFiscal((int) $emissao['NFE_ID'], $snapshotFiscal['codigo_tributacao_nacional'], $snapshotFiscal['descricao_servico']);
-        $emissao = $this->emissoes->buscarPorId((int) $emissao['NFE_ID']);
-
         $statusAtual = $emissao['NFE_Status'] ?? NfseEmissao::STATUS_PENDENTE_DADOS;
+        if ($descricaoEdicao === null) {
+            $this->emissoes->prepararSnapshotFiscal((int) $emissao['NFE_ID'], $snapshotFiscal['codigo_tributacao_nacional'], $snapshotFiscal['descricao_servico']);
+            $emissao = $this->emissoes->buscarPorId((int) $emissao['NFE_ID']);
+        }
+
         if($statusAtual === NfseEmissao::STATUS_PENDENTE_DADOS){
             $this->emissoes->atualizarStatus((int) $emissao['NFE_ID'], NfseEmissao::STATUS_PENDENTE, [], NfseEmissao::STATUS_PENDENTE_DADOS);
             $statusAtual = NfseEmissao::STATUS_PENDENTE;
             $emissao = $this->emissoes->buscarPorId((int) $emissao['NFE_ID']);
         }
 
-        if(!$this->emissoes->prepararProcessamento((int) $emissao['NFE_ID'], $statusAtual)){
+        $processando = $descricaoEdicao === null
+            ? $this->emissoes->prepararProcessamento((int) $emissao['NFE_ID'], $statusAtual)
+            : $this->emissoes->prepararProcessamento((int) $emissao['NFE_ID'], $statusAtual, $snapshotFiscal);
+        if(!$processando){
             return ['sucesso' => false, 'tipo' => 'concorrencia', 'mensagem' => 'A emissão foi assumida por outro processo.', 'emissao' => $emissao];
         }
 
