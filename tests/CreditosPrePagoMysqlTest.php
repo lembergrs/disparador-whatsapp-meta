@@ -72,7 +72,7 @@ spl_autoload_register(static function (string $classe): void {
 $instancia = new ReflectionProperty(Core\Database::class, 'instance');
 $instancia->setValue(null, $db);
 $db->exec("ALTER TABLE planos ADD PLA_Nome VARCHAR(60), ADD PLA_Ativo CHAR(1), ADD PLA_Publico CHAR(1), ADD PLA_LimiteNumeros INT, ADD PLA_LimiteUsuarios INT");
-$db->exec("INSERT INTO planos VALUES (10, 'pre_pago', 5000, 3, 1000, 2500, 'Pré-pago', 'S', 'N', 1, 2)");
+$db->exec("INSERT INTO planos VALUES (10, 'pre_pago', 5000, 3, 1000, 2500, 'Pré-pago', 'S', 'S', 1, 2)");
 $db->exec("CREATE TABLE clientes (
     CLI_ID INT PRIMARY KEY, CLI_Plano_DR INT NULL, CLI_StatusPagamento VARCHAR(20),
     CLI_StatusCadastro VARCHAR(20), CLI_Ativo CHAR(1), CLI_DataLiberacao DATETIME,
@@ -82,7 +82,7 @@ $db->exec("INSERT INTO clientes (CLI_ID, CLI_StatusPagamento, CLI_StatusCadastro
     VALUES (3, 'pendente', 'ativo', 'S', 'cus_teste')");
 $db->exec("CREATE TABLE cobrancas (
     COB_ID INT AUTO_INCREMENT PRIMARY KEY, CLI_ID INT, PLA_ID INT, COB_Valor DECIMAL(12,2),
-    COB_Status VARCHAR(20), COB_Forma VARCHAR(20), COB_DataVencimento DATE, COB_DataVencimentoEfetivo DATE,
+    COB_Status VARCHAR(20), COB_Tipo VARCHAR(30), COB_Forma VARCHAR(20), COB_DataVencimento DATE, COB_DataVencimentoEfetivo DATE,
     COB_DataPagamento DATETIME, COB_Origem VARCHAR(30), COB_Provider VARCHAR(15),
     COB_ProviderCustomerId VARCHAR(100), COB_ProviderPaymentId VARCHAR(100), COB_ProviderStatus VARCHAR(100),
     COB_ProviderPayload TEXT, COB_LinkPagamento VARCHAR(255), COB_PixCopiaCola TEXT, COB_QrCode TEXT
@@ -141,12 +141,14 @@ $workflow = new Services\FinanceiroWorkflowService(
     metas: $metas
 );
 $plano = (new Models\Plano())->buscar(10);
+conferir(false, (new Models\Plano())->buscarPublico(10));
 conferir(5000, Services\ComposicaoPagamentoPrePago::ativacao($plano)['total_centavos']);
 rejeitar(fn () => Services\ComposicaoPagamentoPrePago::ativacao($plano, 999));
 
 $ativacao = $workflow->criarCobrancaPrePago(3, 10, 'ativacao', 'ativacao-3', 1251);
 conferir(true, $ativacao['sucesso']);
 conferir('PIX', $gateway->payloads['pay_1']['billingType']);
+conferir('pre_pago', (new Models\Cobranca())->buscar($ativacao['cobranca_id'])['COB_Tipo']);
 conferir(62.51, $gateway->payloads['pay_1']['value']);
 conferir($ativacao['cobranca_id'], $workflow->criarCobrancaPrePago(3, 10, 'ativacao', 'ativacao-3', 1251)['cobranca_id']);
 conferir(1, count($gateway->payloads));

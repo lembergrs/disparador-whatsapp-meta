@@ -105,7 +105,7 @@ class FinanceiroWorkflowService
         $cobrancaId = $this->transacao->executar(function () use ($pagamentos, $clienteId, $planoId, $tipo, $chave, $recargaCentavos) {
             $cliente = $this->clientes->buscarParaAtualizacao($clienteId);
             $plano = $this->planos->buscar($planoId);
-            if (!$cliente || !$plano || !PlanoPrePagoConfigService::ehPrePago($plano)) {
+            if (!$cliente || !$plano || ($plano['PLA_Ativo'] ?? '') !== 'S' || !PlanoPrePagoConfigService::ehPrePago($plano)) {
                 throw new \DomainException('Cliente ou plano pré-pago inválido.');
             }
 
@@ -141,6 +141,7 @@ class FinanceiroWorkflowService
                 'plano' => $planoId,
                 'valor' => ComposicaoPagamentoPrePago::valorDecimal($composicao['total_centavos']),
                 'forma' => 'pix',
+                'tipo' => PagamentoPrePago::ORIGEM,
                 'vencimento' => $vencimento,
                 'vencimento_efetivo' => $vencimento,
                 'origem' => PagamentoPrePago::ORIGEM,
@@ -591,6 +592,9 @@ class FinanceiroWorkflowService
         $this->transacao->executar(function() use ($cobrancaId, $motivo){
             $cobranca = $this->cobrancas->buscarParaAtualizacao($cobrancaId);
             if(!$cobranca){ throw new \DomainException('Cobrança não encontrada.'); }
+            if (($cobranca['COB_Origem'] ?? '') === PagamentoPrePago::ORIGEM) {
+                throw new \DomainException('O Pix pré-pago exige conciliação com o Asaas para cancelamento.');
+            }
             if(($cobranca['COB_Status'] ?? '') === 'cancelado'){ return; }
             if(($cobranca['COB_Status'] ?? '') === 'pago'){ throw new \DomainException('Cobrança paga não pode ser cancelada por este fluxo.'); }
             $this->liberarDescontoIndicacao($cobranca, $motivo);
