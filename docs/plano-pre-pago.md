@@ -38,7 +38,8 @@ Definir valores comerciais definitivos antes da publicação. Validar origem de 
 - O fluxo Pix interno preserva a composição original por cobrança e valida valor, cliente Asaas, referência e meio de pagamento antes da liquidação. Nenhuma rota de contratação pré-paga foi publicada. A homologação do Asaas deve validar o formato dos eventos e o cenário de criação externa com resposta perdida.
 - A gestão de usuários considera as vagas adquiridas, registra a primeira ocupação na entrada ou reativação e preserva esse registro durante a reutilização. A devolução de vagas ainda requer o fluxo de reembolso.
 - A emissão manual da NFS-e recebe a discriminação editável, sugere a composição do Pix e persiste a descrição efetiva na reserva de processamento. Uma DPS já reservada conserva o texto utilizado.
-- A integração de tentativas com disparos manuais, campanhas e a Central de Conversas permanece pendente. Devem ser identificadas as chamadas reais à Meta e a recuperação de tentativas interrompidas, com exclusão do lançamento no consumo recorrente para envios pré-pagos.
+- A Central de Conversas debita uma tentativa por chamada de envio ao WhatsApp, depois das validações locais, incluindo texto, template, mídia e reações. Upload isolado e eventos recebidos não passam pelo débito. Respostas ambíguas permanecem para conciliação.
+- A integração com disparos manuais e campanhas ainda está pendente. A recuperação deve preservar as chaves de tentativa e excluir esses envios do consumo recorrente.
 - O extrato do cliente pré-pago apresenta os saldos e a paginação por movimento.
 - Também estão pendentes o cancelamento com conciliação de reservas, a devolução de saldo e vagas, a migração com abatimento, a contratação pós-trial, o acesso ao histórico após migração e a homologação ponta a ponta.
 

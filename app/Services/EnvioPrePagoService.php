@@ -27,6 +27,19 @@ final class EnvioPrePagoService
         $this->transacao = new FinanceiroTransacao();
     }
 
+    public function iniciarEnvioUnitario(int $clienteId, string $referencia): array
+    {
+        return $this->transacao->executar(function () use ($clienteId, $referencia) {
+            $this->reservar($clienteId, $referencia, 1);
+            return $this->iniciarTentativa($clienteId, $referencia, $referencia);
+        });
+    }
+
+    private function executarNaTransacao(callable $operacao)
+    {
+        return $this->db->inTransaction() ? $operacao() : $this->transacao->executar($operacao);
+    }
+
     public function reservar(int $clienteId, string $referencia, int $quantidade): void
     {
         $this->validarReferencia($referencia);
@@ -34,7 +47,7 @@ final class EnvioPrePagoService
             throw new DomainException('Quantidade de mensagens inválida.');
         }
 
-        $this->transacao->executar(function () use ($clienteId, $referencia, $quantidade) {
+        $this->executarNaTransacao(function () use ($clienteId, $referencia, $quantidade) {
             $plano = $this->bloquearClienteAtivo($clienteId);
             $operacao = $this->buscarOperacao($clienteId, $referencia);
             if ($operacao) {
@@ -60,7 +73,7 @@ final class EnvioPrePagoService
         $this->validarReferencia($referencia);
         $this->validarReferencia($tentativa);
 
-        return $this->transacao->executar(function () use ($clienteId, $referencia, $tentativa) {
+        return $this->executarNaTransacao(function () use ($clienteId, $referencia, $tentativa) {
             $this->bloquearClienteAtivo($clienteId);
             $operacao = $this->buscarOperacao($clienteId, $referencia);
             if (!$operacao) {

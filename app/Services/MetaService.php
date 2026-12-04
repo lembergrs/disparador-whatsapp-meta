@@ -18,6 +18,30 @@ class MetaService
 
 
 
+    private bool $origemCentralConversas = false;
+
+    public function pelaCentralDeConversas(): self
+    {
+        $this->origemCentralConversas = true;
+        return $this;
+    }
+
+    private function executarEnvioMensagem($curl, array $payload)
+    {
+        if (!$this->origemCentralConversas) {
+            return curl_exec($curl);
+        }
+
+        // Valida o corpo antes de abrir uma tentativa faturável.
+        json_encode($payload, JSON_THROW_ON_ERROR);
+        $retorno = (new EnvioCentralPrePagoService())->executar((int) $this->conta['CLI_ID'], static function () use ($curl) {
+            $corpo = curl_exec($curl);
+            return ['corpo' => $corpo, 'http_code' => (int) curl_getinfo($curl, CURLINFO_HTTP_CODE)];
+        });
+
+        return $retorno['corpo'];
+    }
+
     public function __construct($metaId, $clienteId = null)
     {
         $this->db =
@@ -485,7 +509,7 @@ class MetaService
 
 
         $response =
-            curl_exec($curl);
+            $this->executarEnvioMensagem($curl, $payload);
 
         $httpCode =
             curl_getinfo(
@@ -530,7 +554,7 @@ class MetaService
             CURLOPT_POSTFIELDS=>json_encode($payload, JSON_UNESCAPED_UNICODE),
             CURLOPT_HTTPHEADER=>['Content-Type: application/json','Authorization: Bearer '.$this->conta['MTA_Token']]
         ]);
-        $response = curl_exec($curl);
+        $response = $this->executarEnvioMensagem($curl, $payload);
         $httpCode = curl_getinfo($curl, CURLINFO_HTTP_CODE);
         curl_close($curl);
         return $this->aplicarMensagemAmigavelErroEnvio(['http_code'=>$httpCode,'response'=>json_decode($response,true)]);
@@ -583,7 +607,7 @@ class MetaService
             ]
         ]);
 
-        $response = curl_exec($curl);
+        $response = $this->executarEnvioMensagem($curl, $payload);
         $httpCode = curl_getinfo($curl, CURLINFO_HTTP_CODE);
         curl_close($curl);
 
@@ -629,7 +653,7 @@ class MetaService
             ]
         ]);
 
-        $response = curl_exec($curl);
+        $response = $this->executarEnvioMensagem($curl, $payload);
         $httpCode = curl_getinfo($curl, CURLINFO_HTTP_CODE);
         curl_close($curl);
 
@@ -1377,7 +1401,7 @@ class MetaService
         ]);
 
 
-        $response = curl_exec($curl);
+        $response = $this->executarEnvioMensagem($curl, $payload);
 
         $curlError = curl_error($curl);
 

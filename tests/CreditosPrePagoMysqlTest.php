@@ -276,3 +276,24 @@ conferir(true, (int) $segundaPagina['movimentos'][0]['CRM_ID'] < $primeiraPagina
 conferir(null, $s->extrato(2)['proximo']);
 conferir(1, count($s->extrato(2)['movimentos']));
 echo "OK: extrato paginado, isolamento por cliente e proteção contra migração legada.\n";
+
+$central = new Services\EnvioCentralPrePagoService();
+$saldoCentral = $s->saldo(3)['disponivel'];
+$chamadasCentral = 0;
+$responder = static function (int $status, $corpo) use (&$chamadasCentral): array {
+    ++$chamadasCentral;
+    return ['corpo' => $corpo, 'http_code' => $status];
+};
+$central->executar(3, fn () => $responder(200, '{"messages":[{"id":"wamid.central"}]}'));
+$central->executar(3, fn () => $responder(400, '{"error":{"message":"Recusa de teste"}}'));
+$central->executar(3, fn () => $responder(0, false));
+conferir(3, $chamadasCentral);
+conferir(['disponivel'=>$saldoCentral - 15, 'reservado'=>0], $s->saldo(3));
+conferir(['aceita', 'recusada', 'incerta'], $db->query("SELECT PPT_Status FROM pre_pago_tentativas
+    WHERE PPT_Referencia LIKE 'central:%' ORDER BY PPT_ID")->fetchAll(PDO::FETCH_COLUMN));
+$central->executar(2, fn () => $responder(200, '{"messages":[{"id":"wamid.recorrente"}]}'));
+conferir(['disponivel'=>1000, 'reservado'=>0], $s->saldo(2));
+$db->exec("UPDATE planos SET PLA_DisparoCentavos = 1000000 WHERE PLA_ID = 10");
+rejeitar(fn () => $central->executar(3, fn () => $responder(200, '{}')));
+conferir(4, $chamadasCentral);
+echo "OK: envio na Central de Conversas, recusa, resposta incerta e bloqueio por saldo.\n";
