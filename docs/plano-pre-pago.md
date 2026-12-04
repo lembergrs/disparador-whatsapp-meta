@@ -1,6 +1,7 @@
 # Plano pré-pago — especificação de implementação
 
 ## Regras aprovadas
+- A Partner API fica fora do escopo atual do Plano Pré-Pago. Sua inclusão poderá ser avaliada em uma etapa futura.
 - Modalidade independente da recorrência; taxa única de ativação, sem mensalidade ou fidelidade.
 - Um número e duas vagas de usuário inicialmente; parâmetros comerciais configuráveis.
 - Recarga inicial opcional, podendo integrar o mesmo Pix da ativação com composição discriminada.
@@ -23,7 +24,7 @@ Cobrança Pix confirmada deve ser validada por identidade, valor e finalidade; e
 1. Inspecionar migrations e convenções de testes; adicionar esquema compatível, parâmetros e serviço de carteira isolado.
 2. Integrar ativação, composição e recarga Pix com FinanceiroWorkflowService e AsaasService; excluir recorrência e inadimplência por recarga.
 3. Centralizar limite efetivo e ocupação de vagas adicionais.
-4. Auditar todos os caminhos de envio (DisparoController, CampanhaController, WorkerService, ConversaController, Partner API, MetaService e webhooks); integrar autorização, reservas e débitos.
+4. Auditar todos os caminhos de envio (DisparoController, CampanhaController, WorkerService, ConversaController, MetaService e webhooks); integrar autorização, reservas e débitos.
 5. Cancelamento, reembolsos e migração com abatimento.
 6. Interfaces, contratação, extrato e NFS-e (NfseController, NfseEmissionService, persistência e view).
 7. Homologação e regressão antes de publicação.
@@ -37,7 +38,7 @@ Valores comerciais definitivos, tratamento fiscal de recargas e abatimentos, pol
 - O fluxo Pix interno preserva a composição original por cobrança e valida valor, cliente Asaas, referência e meio de pagamento antes da liquidação. Nenhuma rota de contratação pré-paga foi publicada. A homologação do Asaas deve validar o formato dos eventos e o cenário de criação externa com resposta perdida.
 - A gestão de usuários considera as vagas adquiridas, registra a primeira ocupação na entrada ou reativação e preserva esse registro durante a reutilização. A devolução de vagas ainda requer o fluxo de reembolso.
 - A emissão manual da NFS-e recebe a discriminação editável, sugere a composição do Pix e persiste a descrição efetiva na reserva de processamento. Uma DPS já reservada conserva o texto utilizado.
-- A integração de tentativas com disparos manuais, campanhas, conversas e Partner API permanece pendente. Devem ser identificadas as chamadas reais à Meta e a recuperação de tentativas interrompidas, com exclusão do lançamento no consumo recorrente para envios pré-pagos.
+- A integração de tentativas com disparos manuais, campanhas e a Central de Conversas permanece pendente. Devem ser identificadas as chamadas reais à Meta e a recuperação de tentativas interrompidas, com exclusão do lançamento no consumo recorrente para envios pré-pagos.
 - O extrato do cliente pré-pago apresenta os saldos e a paginação por movimento.
 - Também estão pendentes o cancelamento com conciliação de reservas, a devolução de saldo e vagas, a migração com abatimento, a contratação pós-trial, o acesso ao histórico após migração e a homologação ponta a ponta.
 
