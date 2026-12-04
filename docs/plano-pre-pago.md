@@ -18,7 +18,7 @@
 ## Arquitetura e invariantes
 Carteira em centavos inteiros, com saldo disponível e reservado, ledger imutável, lotes de origem por pagamento e alocação FIFO. Todas as movimentações atômicas na mesma conexão/transação InnoDB, com bloqueio por cliente e chaves de idempotência únicas. Não confundir saldo pré-pago com consumo mensal ou descontos. Reservar custo total de campanhas; congelar preço por operação; liberar apenas reservas não consumidas. Tratar resultado externo ambíguo sem reenvio cego: banco e API Meta não compartilham transação. Registrar estados de tentativa e reconciliar interrupções. Webhook de entrega não estorna créditos.
 
-Cobrança Pix confirmada deve ser validada por identidade, valor e finalidade; eventos repetidos não duplicam crédito. Recarga pendente/vencida não suspende acesso. Reversões financeiras devem bloquear novas operações quando necessário e preservar trilha de auditoria. Reembolso reserva saldo antes de solicitar devolução externa e baixa somente após confirmação; conciliar falhas e resultados ambíguos. Migração deve impedir uso simultâneo da carteira em disparos e mensalidades.
+Cobrança Pix confirmada deve ser validada por identidade, valor e finalidade; eventos repetidos não duplicam crédito. Recarga pendente/vencida não suspende acesso. Reversões financeiras devem bloquear novas operações quando necessário e preservar trilha de auditoria. Na aprovação do reembolso de saldo, reservar o valor antes da transferência manual e baixar a reserva somente após o registro da confirmação e da referência externa. Migração deve impedir uso simultâneo da carteira em disparos e mensalidades.
 
 ## Etapas
 1. Inspecionar migrations e convenções de testes; adicionar esquema compatível, parâmetros e serviço de carteira isolado.
@@ -46,6 +46,7 @@ Definir valores comerciais definitivos antes da publicação. Validar origem de 
 - A carteira registra abatimentos por cobrança sobre o valor após descontos, preserva a origem FIFO e calcula o valor restante a pagar. A migração para Básico ou Profissional pode ser solicitada no Financeiro por um administrador do cliente pré-pago ativo e aplica a carteira às mensalidades até esgotá-la. Cobertura integral quita localmente, e o Asaas recebe apenas o valor restante nas coberturas parciais.
 - O serviço de devolução de saldo registra o administrador que aprovou, reserva o valor apurado e só baixa a reserva após confirmar o valor e registrar a referência externa da devolução.
 - O Financeiro Administrativo permite consultar a solicitação, apurar, aprovar e registrar uma devolução confirmada externamente.
-- Ainda estão pendentes a execução da devolução no provedor, o fluxo de devolução de vagas e a homologação ponta a ponta.
+- As transferências de devolução são realizadas manualmente fora do sistema. A integração de devoluções com o Asaas fica fora do escopo desta etapa.
+- Ainda estão pendentes o fluxo de registro da devolução de vagas e a homologação ponta a ponta.
 
 O teste de integração usa MariaDB/MySQL descartável, vazio e com prefixo `test_pre_pago_`. Execute `php tests/CreditosPrePagoMysqlTest.php` com `PRE_PAGO_TEST_DSN`, `PRE_PAGO_TEST_USER` e `PRE_PAGO_TEST_PASSWORD`. O teste usa um gateway Asaas simulado.
