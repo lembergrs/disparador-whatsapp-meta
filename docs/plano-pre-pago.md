@@ -46,7 +46,7 @@ Definir valores comerciais definitivos antes da publicação. Validar origem de 
 - A solicitação de cancelamento no Financeiro suspende o cadastro, encerra campanhas e apura o saldo após a conciliação das tentativas e cobranças Pix abertas. Um Pix emitido antes do cancelamento pode ser confirmado durante a conciliação sem reativar o cadastro.
 - A carteira registra abatimentos por cobrança sobre o valor após descontos, preserva a origem FIFO e calcula o valor restante a pagar. A migração para Básico ou Profissional pode ser solicitada no Financeiro por um administrador do cliente pré-pago ativo e aplica a carteira às mensalidades até esgotá-la. Cobertura integral quita localmente, e o Asaas recebe apenas o valor restante nas coberturas parciais.
 - O serviço de devolução de saldo registra o administrador que aprovou, reserva o valor apurado e só baixa a reserva após confirmar o valor e registrar a referência externa da devolução.
-- O Financeiro Administrativo permite consultar a solicitação, apurar, aprovar e registrar uma devolução confirmada externamente.
+- O Financeiro Administrativo lista os cancelamentos solicitados e permite abrir os detalhes, apurar, aprovar e registrar uma devolução confirmada externamente.
 - As transferências de devolução são realizadas manualmente fora do sistema. A integração de devoluções com o Asaas fica fora do escopo desta etapa.
 - O Financeiro Administrativo também registra as devoluções de vagas pagas externamente. A homologação ponta a ponta permanece pendente.
 

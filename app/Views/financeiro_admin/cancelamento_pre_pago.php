@@ -2,13 +2,10 @@
 
 <div class="card">
     <div class="card-body">
-        <form method="get" action="<?= BASE_URL; ?>/index.php" class="form-inline mb-3">
-            <input type="hidden" name="url" value="financeiroAdmin/cancelamentoPrePago">
-            <label class="mr-2" for="cliente-cancelamento">ID do cliente</label>
-            <input type="number" id="cliente-cancelamento" name="cliente_id" class="form-control mr-2"
-                min="1" required value="<?= !empty($cliente) ? (int) $cliente['CLI_ID'] : ''; ?>">
-            <button class="btn btn-primary" type="submit">Consultar</button>
-        </form>
+        <a class="btn btn-outline-secondary mb-3"
+            href="<?= BASE_URL; ?>/index.php?url=financeiroAdmin/cancelamentoPrePago&amp;pagina=<?= (int) $pagina; ?>">
+            Voltar à lista de cancelamentos
+        </a>
 
         <?php if ($cliente && !$cancelamento) { ?>
             <p class="mb-0">Nenhum cancelamento pré-pago encontrado para este cliente.</p>
@@ -25,6 +22,7 @@
                 <form method="post" action="<?= BASE_URL; ?>/index.php?url=financeiroAdmin/atualizarCancelamentoPrePago">
                     <?= \Core\Csrf::input(); ?>
                     <input type="hidden" name="cliente_id" value="<?= (int) $cliente['CLI_ID']; ?>">
+                    <input type="hidden" name="pagina" value="<?= (int) $pagina; ?>">
                     <?php if ($cancelamento['PPC_ApuradoEm'] === null) { ?>
                         <button class="btn btn-primary" name="acao" value="apurar">Apurar saldo</button>
                     <?php } elseif ($cancelamento['PPC_AprovadoEm'] === null) { ?>
@@ -63,6 +61,7 @@
                         <form method="post" action="<?= BASE_URL; ?>/index.php?url=financeiroAdmin/atualizarCancelamentoPrePago">
                             <?= \Core\Csrf::input(); ?>
                             <input type="hidden" name="cliente_id" value="<?= (int) $cliente['CLI_ID']; ?>">
+                            <input type="hidden" name="pagina" value="<?= (int) $pagina; ?>">
                             <input type="hidden" name="vaga_id" value="<?= $vagaId; ?>">
                             <?php if ($vaga['PPV_DevolucaoAprovadaEm'] === null) { ?>
                                 <button class="btn btn-outline-primary my-2" name="acao" value="aprovar_vaga">Aprovar devolução da vaga</button>

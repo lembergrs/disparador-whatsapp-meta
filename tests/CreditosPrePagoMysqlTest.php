@@ -85,7 +85,7 @@ $db->exec("INSERT INTO planos VALUES (10, 'pre_pago', 5000, 3, 1000, 2500, 'Pré
 $db->exec("CREATE TABLE clientes (
     CLI_ID INT PRIMARY KEY, CLI_Plano_DR INT NULL, CLI_StatusPagamento VARCHAR(20),
     CLI_StatusCadastro VARCHAR(20), CLI_Ativo CHAR(1), CLI_DataLiberacao DATETIME,
-    CLI_ProviderCustomerId VARCHAR(50)
+    CLI_ProviderCustomerId VARCHAR(50), CLI_Nome VARCHAR(100), CLI_Email VARCHAR(100)
 ) ENGINE=InnoDB");
 $db->exec("INSERT INTO clientes (CLI_ID, CLI_StatusPagamento, CLI_StatusCadastro, CLI_Ativo, CLI_ProviderCustomerId)
     VALUES (3, 'pendente', 'ativo', 'S', 'cus_teste')");
@@ -594,3 +594,20 @@ $devolucoesVaga->confirmar(5, $vagaParaDevolver, 1, 2500, 'devolucao-vaga-multip
 conferir($limiteAntesDasVagas + 2, $limites->limite(5));
 conferir(['disponivel'=>1000, 'reservado'=>0], $s->saldo(5));
 echo "OK: várias vagas em um Pix, liberação única e devolução por valor unitário.\n";
+
+$db->exec("UPDATE clientes SET CLI_Nome='Cliente <teste>', CLI_Email='cliente@example.test' WHERE CLI_ID=5");
+$db->exec("INSERT INTO pre_pago_cancelamentos (CLI_ID, PPC_Motivo, PPC_SolicitadoEm)
+    VALUES (5, 'Solicitação de teste', DATE_SUB(NOW(), INTERVAL 1 DAY))");
+$listagem = $cancelamentos->listar(1);
+conferir([5,3], array_map('intval', array_column($listagem['solicitacoes'], 'CLI_ID')));
+conferir(1, $cancelamentos->listar(99)['pagina']);
+if (!defined('BASE_URL')) {
+    define('BASE_URL', 'http://localhost');
+}
+ob_start();
+require __DIR__ . '/../app/Views/financeiro_admin/cancelamentos_pre_pago.php';
+$telaCancelamentos = ob_get_clean();
+conferir(true, strpos($telaCancelamentos, 'Cliente &lt;teste&gt;') !== false);
+conferir(true, strpos($telaCancelamentos, 'Aguardando apuração') !== false);
+conferir(true, strpos($telaCancelamentos, 'cliente_id=5') !== false);
+echo "OK: lista de cancelamentos prioriza pendências e abre os detalhes pelo cliente.\n";

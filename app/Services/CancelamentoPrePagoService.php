@@ -61,6 +61,30 @@ final class CancelamentoPrePagoService
         return $stmt->fetch(PDO::FETCH_ASSOC) ?: null;
     }
 
+    public function listar(int $pagina): array
+    {
+        $porPagina = 25;
+        $total = (int) $this->db->query('SELECT COUNT(*) FROM pre_pago_cancelamentos')->fetchColumn();
+        $paginas = max(1, (int) ceil($total / $porPagina));
+        $pagina = min($paginas, max(1, $pagina));
+        $stmt = $this->db->prepare("SELECT ppc.*, c.CLI_Nome, c.CLI_Email
+            FROM pre_pago_cancelamentos ppc JOIN clientes c ON c.CLI_ID = ppc.CLI_ID
+            ORDER BY CASE
+                WHEN ppc.PPC_DevolvidoEm IS NOT NULL OR ppc.PPC_SaldoApuradoCentavos = 0 THEN 1
+                ELSE 0
+            END, ppc.PPC_SolicitadoEm DESC, ppc.CLI_ID DESC
+            LIMIT ? OFFSET ?");
+        $stmt->bindValue(1, $porPagina, PDO::PARAM_INT);
+        $stmt->bindValue(2, ($pagina - 1) * $porPagina, PDO::PARAM_INT);
+        $stmt->execute();
+
+        return [
+            'solicitacoes' => $stmt->fetchAll(PDO::FETCH_ASSOC),
+            'pagina' => $pagina,
+            'paginas' => $paginas,
+        ];
+    }
+
     public function apurar(int $clienteId): array
     {
         return $this->transacao->executar(function () use ($clienteId) {
