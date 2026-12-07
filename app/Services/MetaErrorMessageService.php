@@ -32,9 +32,12 @@ class MetaErrorMessageService
         return $mensagem !== '' ? $mensagem : 'Não foi possível entregar a mensagem.';
     }
 
-    public static function detalhes($retorno, $mensagem): array
+    public static function detalhes($retorno, $mensagem, $codigoWebhook = null): array
     {
-        $codigo = self::codigoDoRetorno($retorno);
+        $codigo = preg_replace('/[^A-Za-z0-9_.-]/', '', (string) $codigoWebhook);
+        if ($codigo === '') {
+            $codigo = self::codigoDoRetorno($retorno);
+        }
         $original = MensagemStatusService::sanitizarErro($mensagem);
         if ($codigo === '' && stripos($original, 'healthy ecosystem engagement') !== false) {
             $codigo = '131049';

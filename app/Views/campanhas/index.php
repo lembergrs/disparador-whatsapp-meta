@@ -118,8 +118,9 @@ style="display:none;"
                     <th>Nome</th>
                     <th>Status</th>
                     <th>Contatos</th>
-                    <th>Enviados</th>
-                    <th>Erros</th>
+                    <th>Aceitas pela Meta</th>
+                    <th>Entregas confirmadas</th>
+                    <th>Falhas</th>
                     <th>Ações</th>
 
                 </tr>
@@ -177,11 +178,15 @@ style="display:none;"
                 </td>
 
                 <td>
-                    <?= $campanha['CAM_TotalEnviados']; ?>
+                    <?= (int) ($resumoEntregas[$campanha['CAM_ID']]['aceitas'] ?? 0); ?>
                 </td>
 
                 <td>
-                    <?= $campanha['CAM_TotalErros']; ?>
+                    <?= (int) ($resumoEntregas[$campanha['CAM_ID']]['entregues'] ?? 0); ?>
+                </td>
+
+                <td>
+                    <?= (int) ($resumoEntregas[$campanha['CAM_ID']]['falhas'] ?? 0); ?>
                 </td>
 
                 <td>

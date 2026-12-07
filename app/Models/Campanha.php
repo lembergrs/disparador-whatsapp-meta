@@ -38,6 +38,59 @@ class Campanha
         );
     }
 
+    public function resumirEntregasPorCliente(int $clienteId, ?int $campanhaId = null): array
+    {
+        $filtroCampanha = $campanhaId === null ? '' : 'AND cp.CAM_ID = ?';
+        $origem = $this->origemRelatorio();
+        $status = $this->statusRelatorio();
+        $sql = $this->db->prepare("
+            SELECT f.CAM_ID,
+                   SUM(f.FIL_DataEnvio IS NOT NULL AND COALESCE(f.FIL_MessageId, '') <> '') AS aceitas,
+                   SUM(($status) IN ('delivered', 'read')) AS entregues,
+                   SUM(($status) IN ('erro', 'failed')) AS falhas
+            $origem
+            WHERE cp.CLI_ID = ? $filtroCampanha
+            GROUP BY f.CAM_ID
+        ");
+        $sql->execute($campanhaId === null ? [$clienteId] : [$clienteId, $campanhaId]);
+
+        return $sql->fetchAll(PDO::FETCH_UNIQUE | PDO::FETCH_ASSOC);
+    }
+
+    private function origemRelatorio(): string
+    {
+        return "
+            FROM fila_envio f
+            INNER JOIN campanhas cp ON cp.CAM_ID = f.CAM_ID
+            LEFT JOIN conversa_mensagens msg ON msg.MSG_ID = (
+                SELECT m.MSG_ID
+                FROM conversa_mensagens m
+                INNER JOIN conversas cv ON cv.CVS_ID = m.CVS_ID
+                WHERE m.MSG_MetaMessageId COLLATE utf8mb4_bin = f.FIL_MessageId COLLATE utf8mb4_bin
+                  AND cv.CLI_ID = cp.CLI_ID AND m.MSG_Direcao = 'enviada'
+                ORDER BY m.MSG_ID
+                LIMIT 1
+            )
+            LEFT JOIN consumo_falhas_meta falha
+                ON falha.CFM_MessageId COLLATE utf8mb4_bin = f.FIL_MessageId COLLATE utf8mb4_bin
+        ";
+    }
+
+    private function statusRelatorio(): string
+    {
+        return "
+            CASE
+                WHEN msg.MSG_Status IN ('read', 'lido', 'lida') THEN 'read'
+                WHEN msg.MSG_Status IN ('delivered', 'entregue') THEN 'delivered'
+                WHEN msg.MSG_Status = 'failed' OR falha.CFM_Codigo IS NOT NULL THEN 'failed'
+                WHEN f.FIL_Status IN ('erro', 'failed') THEN f.FIL_Status
+                WHEN msg.MSG_Status IN ('sent', 'enviado') THEN 'sent'
+                WHEN f.FIL_Status = 'enviado' THEN 'aguardando_confirmacao'
+                ELSE f.FIL_Status
+            END
+        ";
+    }
+
     public function salvar($dados)
     {
         $sql = $this->db->prepare("
@@ -208,22 +261,18 @@ class Campanha
 
     public function listarFilaPorCliente($campanhaId, $clienteId)
     {
+        $origem = $this->origemRelatorio();
+        $status = $this->statusRelatorio();
         $sql = $this->db->prepare("
-            SELECT
-                f.*,
-                ct.CON_Nome,
-                ct.CON_Telefone
-            FROM fila_envio f
-            INNER JOIN campanhas cp
-                ON cp.CAM_ID = f.CAM_ID
-            INNER JOIN contatos ct
-                ON ct.CON_ID = f.CON_ID
-                AND ct.CLI_ID = cp.CLI_ID
-            WHERE f.CAM_ID = ?
-            AND cp.CLI_ID = ?
+            SELECT f.*, ct.CON_Nome, ct.CON_Telefone,
+                   ($status) AS status_relatorio,
+                   COALESCE(NULLIF(msg.MSG_CodigoErro, ''), falha.CFM_Codigo) AS codigo_webhook,
+                   msg.MSG_MensagemErro AS erro_webhook
+            $origem
+            LEFT JOIN contatos ct ON ct.CON_ID = f.CON_ID AND ct.CLI_ID = cp.CLI_ID
+            WHERE f.CAM_ID = ? AND cp.CLI_ID = ?
             ORDER BY f.FIL_ID ASC
-        "
-        );
+        ");
 
         $sql->execute([
             $campanhaId,
