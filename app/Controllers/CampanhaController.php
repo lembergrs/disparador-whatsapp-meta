@@ -264,6 +264,20 @@ class CampanhaController extends Controller
         }
         unset($itemFila);
 
+        $reenvio = null;
+        if ($campanha['CAM_Status'] === 'finalizada'
+            && in_array((int) $campanha['MTA_ID'], Auth::idsContasMetaPermitidas($usuario), true)) {
+            $destinatarios = $this->destinatariosFalhos($fila, $retornosMeta);
+            if ($destinatarios) {
+                $reenvio = ['token' => bin2hex(random_bytes(32)), 'total' => count($destinatarios)];
+                Session::set('campanha_reenvio', $reenvio + [
+                    'campanha' => (int) $id,
+                    'cliente' => (int) $usuario['CLI_ID'],
+                    'destinatarios' => $destinatarios,
+                ]);
+            }
+        }
+
         $this->view(
             'campanhas/detalhes',
             [
@@ -272,7 +286,8 @@ class CampanhaController extends Controller
                 'fila' => $fila,
                 'totalFalhasFila' => $totalFalhasFila,
                 'totalEntregues' => $totalEntregues,
-                'falhasFaturamentoMeta' => $falhasFaturamentoMeta
+                'falhasFaturamentoMeta' => $falhasFaturamentoMeta,
+                'reenvio' => $reenvio
             ]
         );
     }
@@ -443,6 +458,135 @@ class CampanhaController extends Controller
             ]
 
         );
+    }
+
+    private function destinatariosFalhos(array $fila, array $retornos): array
+    {
+        $falhos = [];
+        $excluidos = [];
+        foreach ($fila as $item) {
+            $numero = preg_replace('/\D+/', '', (string) $item['CON_Telefone']);
+            if ($numero === '') {
+                continue;
+            }
+
+            $messageId = $item['FIL_MessageId'] ?? '';
+            $retorno = $retornos[$messageId] ?? [];
+            $status = Campanha::statusRelatorio($item['FIL_Status'], $retorno);
+            $statusMeta = \Services\MensagemStatusService::normalizar($retorno['MSG_Status'] ?? null);
+            $falhaRegistrada = $retorno['codigo_falha_registrada'] ?? null;
+            $codigo = ($retorno['MSG_CodigoErro'] ?? '') ?: ($falhaRegistrada ?: MetaErrorMessageService::codigoDoRetorno($item['FIL_Retorno'] ?? null));
+            $falhaConfirmada = $status === 'erro'
+                && (($messageId === '' && empty($item['FIL_DataEnvio']))
+                    || $statusMeta === 'failed' || $falhaRegistrada !== null);
+
+            if (!$falhaConfirmada || $codigo === '131050') {
+                $excluidos[$numero] = true;
+                continue;
+            }
+
+            $falhos[$numero] ??= (int) $item['CON_ID'];
+        }
+
+        $destinatarios = array_diff_key($falhos, $excluidos);
+        ksort($destinatarios);
+        return $destinatarios;
+    }
+
+    public function reenviarFalhas()
+    {
+        $this->validarCsrfPost();
+        $usuario = Auth::usuario();
+        $clienteId = (int) $usuario['CLI_ID'];
+        $id = (int) ($_POST['id'] ?? 0);
+        $origem = 'campanha/detalhes&id=' . $id;
+        $reenvio = Session::get('campanha_reenvio');
+        $token = $_POST['token'] ?? null;
+        if (!$reenvio || $reenvio['cliente'] !== $clienteId || $reenvio['campanha'] !== $id
+            || !is_string($token) || !hash_equals($reenvio['token'], $token)) {
+            Session::flash('error', 'Abra novamente a campanha e confira os destinatários do reenvio.');
+            $this->redirect($origem);
+            return;
+        }
+
+        $campanha = $this->campanhaModel->buscarPorCliente($id, $clienteId);
+        if (!$campanha || $campanha['CAM_Status'] !== 'finalizada') {
+            Session::flash('error', 'Somente campanhas finalizadas podem ser reenviadas.');
+            $this->redirect('campanha');
+            return;
+        }
+
+        $template = $this->templateModel->buscarAprovadoParaEnvioPorCliente((int) $campanha['TMP_ID'], $clienteId);
+        if (!$template) {
+            Session::flash('error', 'O template da campanha original não está disponível para envio.');
+            $this->redirect($origem);
+            return;
+        }
+        if (!in_array((int) $template['MTA_ID'], Auth::idsContasMetaPermitidas($usuario), true)) {
+            Session::flash('error', 'Você não tem permissão para enviar por este número.');
+            $this->redirect($origem);
+            return;
+        }
+        $this->validarContaMetaParaEnvio((int) $template['MTA_ID'], $clienteId);
+
+        $db = \Core\Database::getInstance();
+        try {
+            $data = trim((string) ($_POST['data_agendamento'] ?? ''));
+            $agendamento = $data === '' ? new \DateTimeImmutable() : \DateTimeImmutable::createFromFormat('!Y-m-d\TH:i', $data);
+            if (!$agendamento || ($data !== '' && ($agendamento->format('Y-m-d\TH:i') !== $data || $agendamento <= new \DateTimeImmutable()))) {
+                throw new \DomainException('Escolha uma data e horário futuros ou deixe o campo em branco para enviar assim que possível.');
+            }
+
+            $db->beginTransaction();
+            $fila = $this->campanhaModel->listarFilaPorCliente($id, $clienteId);
+            $destinatarios = $this->destinatariosFalhos($fila, $this->campanhaModel->consultarRetornosMetaDaFila($fila, $clienteId));
+            if (!$destinatarios || $destinatarios !== $reenvio['destinatarios']) {
+                throw new \DomainException('O público de reenvio mudou. Confira os destinatários e tente novamente.');
+            }
+
+            $sufixo = ' — Reenvio #' . $id;
+            $novoId = $this->campanhaModel->salvar([
+                'cliente_id' => $clienteId,
+                'template_id' => (int) $template['TMP_ID'],
+                'segmentacao_json' => json_encode(['campanha_origem_id' => $id], JSON_THROW_ON_ERROR),
+                'nome' => mb_substr($campanha['CAM_Nome'], 0, 100 - mb_strlen($sufixo)) . $sufixo,
+                'descricao' => $campanha['CAM_Descricao'],
+                'data_agendamento' => $agendamento->format('Y-m-d H:i:s'),
+                'midia_header' => [
+                    'tipo' => $campanha['CAM_HeaderMidiaTipo'],
+                    'media_id' => $campanha['CAM_HeaderMidiaId'],
+                    'nome_original' => $campanha['CAM_HeaderMidiaNome'],
+                    'mime' => $campanha['CAM_HeaderMidiaMime'],
+                    'tamanho' => $campanha['CAM_HeaderMidiaTamanho'],
+                ],
+            ]);
+
+            $variaveis = new CampanhaVariavel();
+            foreach ($variaveis->listarPorCampanha($id) as $variavel) {
+                $variaveis->salvar($novoId, $variavel['CPV_Variavel'], $variavel['CPV_Campo']);
+            }
+            $filaModel = new FilaEnvio();
+            foreach ($destinatarios as $contatoId) {
+                $filaModel->adicionar($novoId, $contatoId);
+            }
+            $total = count($destinatarios);
+            $this->campanhaModel->atualizarTotalContatos($novoId, $total);
+            if (\Services\EnvioCentralPrePagoService::usaPrePago($clienteId)) {
+                (new \Services\EnvioPrePagoService())->reservar($clienteId, 'campanha:' . $novoId, $total);
+            }
+
+            $db->commit();
+            Session::remove('campanha_reenvio');
+            Session::flash('success', 'Campanha de reenvio agendada para ' . $total . ' destinatários.');
+            $this->redirect('campanha/detalhes&id=' . $novoId);
+        } catch (\Throwable $e) {
+            if ($db->inTransaction()) {
+                $db->rollBack();
+            }
+            error_log('Campanha reenvio: ' . get_class($e));
+            Session::flash('error', $e instanceof \DomainException ? $e->getMessage() : 'Não foi possível criar a campanha de reenvio.');
+            $this->redirect($origem);
+        }
     }
 
     public function reagendar()
