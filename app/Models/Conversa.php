@@ -661,6 +661,41 @@ class Conversa
         return $resultado;
     }
 
+    public function listarFalhasFaturamentoMetaPorNumero(int $clienteId, array $contas): array
+    {
+        $ids = array_map('intval', array_column($contas, 'MTA_ID'));
+        if (!$ids) {
+            return [];
+        }
+
+        $parametros = implode(', ', array_fill(0, count($ids), '?'));
+        $sql = $this->db->prepare("
+            SELECT cv.MTA_ID,
+                   MAX(CASE WHEN msg.MSG_Status = 'failed' AND msg.MSG_CodigoErro = '131042'
+                            THEN COALESCE(msg.MSG_FalhouEm, msg.MSG_DataMensagem) END) AS ultima_falha,
+                   MAX(CASE WHEN msg.MSG_Status IN ('delivered', 'read')
+                            THEN msg.MSG_DataMensagem END) AS ultimo_envio_entregue
+            FROM conversas cv
+            INNER JOIN conversa_mensagens msg ON msg.CVS_ID = cv.CVS_ID
+            WHERE cv.CLI_ID = ? AND cv.MTA_ID IN ($parametros)
+              AND msg.MSG_Direcao = 'enviada' AND msg.MSG_MetaMessageId IS NOT NULL
+              AND (msg.MSG_Status IN ('delivered', 'read')
+                   OR (msg.MSG_Status = 'failed' AND msg.MSG_CodigoErro = '131042'))
+            GROUP BY cv.MTA_ID
+        ");
+        $sql->execute(array_merge([$clienteId], $ids));
+
+        $falhas = [];
+        foreach ($sql->fetchAll(PDO::FETCH_ASSOC) as $conta) {
+            if ($conta['ultima_falha'] !== null
+                && ($conta['ultimo_envio_entregue'] === null || $conta['ultimo_envio_entregue'] <= $conta['ultima_falha'])) {
+                $falhas[(int) $conta['MTA_ID']] = $conta['ultima_falha'];
+            }
+        }
+
+        return $falhas;
+    }
+
     public function atualizarStatusPorMetaMessageId($messageId, $novoStatus, $dataEvento = null, array $erro = [], $metaId = null)
     {
         $novoStatus = MensagemStatusService::normalizar($novoStatus);
