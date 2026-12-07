@@ -4,6 +4,8 @@ require_once __DIR__ . '/env.php';
 
 defined('APP_ENV') || define('APP_ENV', app_env());
 
+defined('PRE_PAGO_CONTRATACAO_HABILITADA') || define('PRE_PAGO_CONTRATACAO_HABILITADA',
+    filter_var(env_valor('PRE_PAGO_CONTRATACAO_HABILITADA', 'false'), FILTER_VALIDATE_BOOLEAN));
 defined('APP_TIMEZONE') || define('APP_TIMEZONE', env_valor('APP_TIMEZONE', 'America/Sao_Paulo'));
 
 // Identificadores públicos de Analytics. O GA4 é configurado somente dentro do GTM.

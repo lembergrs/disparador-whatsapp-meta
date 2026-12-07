@@ -12,6 +12,8 @@ use Models\Assinatura;
 use Models\NfseEmissao;
 use Services\FinanceiroWorkflowService;
 use Services\FinanceiroAccessPolicyService;
+use Services\CreditosPrePagoService;
+use Services\PlanoPrePagoConfigService;
 
 class FinanceiroController extends Controller
 {
@@ -57,11 +59,53 @@ class FinanceiroController extends Controller
             $cobranca ?: null
         );
 
+        $planoAtual = $planoModel->buscar((int) ($usuario['CLI_Plano_DR'] ?? 0)) ?: [];
+        $emPrePago = PlanoPrePagoConfigService::ehPrePago($planoAtual);
+        $prePagoAtivo = $emPrePago && ($usuario['CLI_StatusCadastro'] ?? '') === 'ativo'
+            && ($usuario['CLI_StatusPagamento'] ?? '') === 'pago';
+        $planosMigracao = $prePagoAtivo
+            ? array_values(array_filter($planos, [Plano::class, 'aceitaMigracaoPrePago']))
+            : [];
+        $saldoPrePago = $this->podeConsultarCarteira((int) $usuario['CLI_ID'], $planoAtual)
+            ? (new CreditosPrePagoService())->saldo((int) $usuario['CLI_ID'])
+            : null;
+
+        $comprasPrePago = $prePagoAtivo && PlanoPrePagoConfigService::contratacaoHabilitada()
+            ? PlanoPrePagoConfigService::parametros($planoAtual)
+            : null;
+        $pixPrePagoAbertos = $comprasPrePago
+            ? (new \Models\PagamentoPrePago())->listarComprasAbertas((int) $usuario['CLI_ID'])
+            : [];
+
+        $ofertasPrePago = [];
+        $ativacaoPrePago = null;
+        if (PlanoPrePagoConfigService::contratacaoHabilitada() && Auth::trialEncerradoCliente() && !$assinaturaAtual) {
+            $ativacaoPrePago = (new \Models\PagamentoPrePago())->buscarAtivacaoAberta((int) $usuario['CLI_ID']);
+            if (!$ativacaoPrePago) {
+                foreach ($planoModel->listarAtivos() as $oferta) {
+                    if (($oferta['PLA_Publico'] ?? '') !== 'S' || !PlanoPrePagoConfigService::ehPrePago($oferta)) {
+                        continue;
+                    }
+                    $oferta['parametros'] = PlanoPrePagoConfigService::parametros($oferta);
+                    $ofertasPrePago[] = $oferta;
+                }
+            }
+        }
+
         $this->view(
             'financeiro/index',
             [
                 'titulo' => 'Financeiro',
                 'planos' => $planos,
+                'saldoPrePago' => $saldoPrePago,
+                'emPrePago' => $emPrePago,
+                'prePagoAtivo' => $prePagoAtivo,
+                'comprasPrePago' => $comprasPrePago,
+                'pixPrePagoAbertos' => $pixPrePagoAbertos,
+                'nomePlanoAtual' => $planoAtual['PLA_Nome'] ?? '',
+                'planosMigracao' => $planosMigracao,
+                'ofertasPrePago' => $ofertasPrePago,
+                'ativacaoPrePago' => $ativacaoPrePago,
                 'cobranca' => $cobranca,
                 'faturasPerPageDefault' => 5,
                 'excedente' => $excedente,
@@ -74,6 +118,39 @@ class FinanceiroController extends Controller
     }
 
 
+
+    public function extratoPrePago()
+    {
+        Auth::clienteAdmin();
+        $usuario = Auth::usuario();
+        $clienteId = (int) ($usuario['CLI_ID'] ?? 0);
+        $planoAtual = (new Plano())->buscar((int) ($usuario['CLI_Plano_DR'] ?? 0)) ?: [];
+        if ($clienteId <= 0 || !$this->podeConsultarCarteira($clienteId, $planoAtual)) {
+            http_response_code(404);
+            return;
+        }
+
+        $antesDe = filter_input(INPUT_GET, 'antes_de', FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+        $carteira = new CreditosPrePagoService();
+        $this->view('financeiro/extrato_pre_pago', [
+            'titulo' => 'Extrato pré-pago',
+            'saldo' => $carteira->saldo($clienteId),
+            'extrato' => $carteira->extrato($clienteId, $antesDe ?: null),
+        ]);
+    }
+
+    private function podeConsultarCarteira(int $clienteId, array $plano): bool
+    {
+        if ($clienteId <= 0) {
+            return false;
+        }
+        if (PlanoPrePagoConfigService::ehPrePago($plano)) {
+            return true;
+        }
+        $cliente = (new \Models\Cliente())->buscar($clienteId);
+
+        return ($cliente['CLI_AbaterSaldoPrePago'] ?? 'N') === 'S';
+    }
 
     public function faturasAjax()
     {
@@ -401,6 +478,155 @@ class FinanceiroController extends Controller
         $this->redirect('financeiro');
     }
 
+    public function solicitarCancelamentoPrePago()
+    {
+        $this->validarCsrfPost();
+        Auth::clienteAdmin();
+        Auth::bloquearAcaoSensivelEmImpersonacao();
+
+        try {
+            $usuario = Auth::usuario();
+            if (($_POST['confirmar_cancelamento'] ?? '') !== '1') {
+                throw new \DomainException('Confirme a solicitação de cancelamento.');
+            }
+            (new \Services\CancelamentoPrePagoService())->solicitar((int) $usuario['CLI_ID'], 'Solicitado pelo cliente.');
+            Auth::atualizarStatusCliente();
+            Session::flash('success', 'Cancelamento solicitado. O saldo será apurado após a conciliação das pendências.');
+        } catch (\DomainException $e) {
+            Session::flash('error', $e->getMessage());
+        } catch (\Throwable $e) {
+            error_log('[financeiro/solicitarCancelamentoPrePago] ' . get_class($e));
+            Session::flash('error', 'Não foi possível solicitar o cancelamento.');
+        }
+
+        $this->redirect('financeiro');
+    }
+
+    public function contratarPrePago()
+    {
+        $this->validarCsrfPost();
+        Auth::clienteAdmin();
+        Auth::bloquearAcaoSensivelEmImpersonacao();
+        Auth::atualizarStatusCliente();
+
+        try {
+            if (!PlanoPrePagoConfigService::contratacaoHabilitada() || !Auth::trialEncerradoCliente()) {
+                throw new \DomainException('A contratação pré-paga está indisponível para esta conta.');
+            }
+            $usuario = Auth::usuario();
+            $planoId = filter_input(INPUT_POST, 'plano', FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+            $plano = $planoId ? (new Plano())->buscar($planoId) : null;
+            if (!$plano || ($plano['PLA_Publico'] ?? '') !== 'S' || ($plano['PLA_Ativo'] ?? '') !== 'S'
+                || !PlanoPrePagoConfigService::ehPrePago($plano)) {
+                throw new \DomainException('Escolha um plano pré-pago disponível.');
+            }
+            $recarga = $this->recargaEmCentavos($_POST['recarga'] ?? '');
+            $resultado = (new FinanceiroWorkflowService())->criarCobrancaPrePago(
+                (int) $usuario['CLI_ID'], $planoId, 'ativacao', bin2hex(random_bytes(16)), $recarga
+            );
+            Session::flash(!empty($resultado['sucesso']) ? 'success' : 'warning',
+                $resultado['mensagem'] ?? 'O Pix de ativação está disponível no Financeiro.');
+        } catch (\DomainException $e) {
+            Session::flash('error', $e->getMessage());
+        } catch (\Throwable $e) {
+            error_log('[financeiro/contratarPrePago] ' . get_class($e));
+            Session::flash('error', 'Não foi possível gerar o Pix de ativação.');
+        }
+
+        $this->redirect('financeiro');
+    }
+
+    public function comprarPrePago()
+    {
+        $this->validarCsrfPost();
+        Auth::clienteAdmin();
+        Auth::bloquearAcaoSensivelEmImpersonacao();
+
+        try {
+            $usuario = Auth::usuario();
+            $clienteId = (int) ($usuario['CLI_ID'] ?? 0);
+            $tipo = $_POST['tipo'] ?? '';
+            $chave = $_POST['chave'] ?? '';
+            if ($clienteId <= 0 || !PlanoPrePagoConfigService::contratacaoHabilitada()
+                || !in_array($tipo, ['recarga', 'vaga'], true) || !is_string($chave)
+                || !preg_match('/^[a-f0-9]{32}$/D', $chave)) {
+                throw new \DomainException('Compra pré-paga indisponível.');
+            }
+            $cliente = (new \Models\Cliente())->buscar($clienteId);
+            $recarga = $tipo === 'recarga' ? $this->recargaEmCentavos($_POST['recarga'] ?? '') : 0;
+            $quantidadeVagas = 1;
+            if ($tipo === 'vaga') {
+                $quantidadeVagas = filter_input(INPUT_POST, 'quantidade_vagas', FILTER_VALIDATE_INT, [
+                    'options' => ['min_range' => 1, 'max_range' => \Services\ComposicaoPagamentoPrePago::MAX_VAGAS_POR_COMPRA],
+                ]);
+                if (!$quantidadeVagas) {
+                    throw new \DomainException('Informe uma quantidade válida de vagas adicionais.');
+                }
+            }
+            $resultado = (new FinanceiroWorkflowService())->criarCobrancaPrePago(
+                $clienteId, (int) ($cliente['CLI_Plano_DR'] ?? 0), $tipo, $chave, $recarga, $quantidadeVagas
+            );
+            Session::flash(!empty($resultado['sucesso']) ? 'success' : 'warning',
+                $resultado['mensagem'] ?? 'Consulte o Pix no Financeiro.');
+        } catch (\DomainException $e) {
+            Session::flash('error', $e->getMessage());
+        } catch (\Throwable $e) {
+            error_log('[financeiro/comprarPrePago] ' . get_class($e));
+            Session::flash('error', 'Não foi possível gerar o Pix. Confira as cobranças em aberto antes de tentar novamente.');
+        }
+
+        $this->redirect('financeiro');
+    }
+
+    private function recargaEmCentavos($valor): int
+    {
+        if (!is_string($valor)) {
+            throw new \DomainException('Informe um valor válido de recarga.');
+        }
+        $valor = trim($valor);
+        if ($valor === '') {
+            return 0;
+        }
+        if (!preg_match('/^([0-9]{1,8})(?:[,.]([0-9]{1,2}))?$/D', $valor, $partes)) {
+            throw new \DomainException('Informe um valor válido de recarga.');
+        }
+
+        return (int) $partes[1] * 100 + (int) str_pad($partes[2] ?? '', 2, '0');
+    }
+
+    public function migrarPrePago()
+    {
+        $this->validarCsrfPost();
+        Auth::clienteAdmin();
+        Auth::bloquearAcaoSensivelEmImpersonacao();
+
+        try {
+            $usuario = Auth::usuario();
+            $planoId = filter_input(INPUT_POST, 'plano', FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+            if (!$planoId || ($_POST['confirmar_migracao'] ?? '') !== '1') {
+                throw new \DomainException('Escolha o plano de destino e confirme a migração.');
+            }
+            $resultado = (new FinanceiroWorkflowService())->migrarClientePrePago((int) $usuario['CLI_ID'], $planoId);
+            Auth::atualizarStatusCliente();
+            Session::flash(!empty($resultado['sucesso']) ? 'success' : 'warning',
+                $resultado['mensagem'] ?? 'A migração aguarda a integração da cobrança.');
+        } catch (\DomainException $e) {
+            Session::flash('error', $e->getMessage());
+        } catch (\Throwable $e) {
+            $diagnostico = $e instanceof \PDOException
+                ? ' sqlstate=' . $e->getCode() . ' codigo=' . (int) ($e->errorInfo[1] ?? 0)
+                : '';
+            error_log('[financeiro/migrarPrePago] ' . get_class($e) . $diagnostico);
+            if ($e instanceof \PDOException && defined('APP_ENV') && APP_ENV === 'local'
+                && in_array((int) ($e->errorInfo[1] ?? 0), [1054, 1146, 1364], true)) {
+                error_log('[financeiro/migrarPrePago] ' . $e->getMessage());
+            }
+            Session::flash('error', 'Não foi possível concluir a migração. Consulte suas cobranças antes de tentar novamente.');
+        }
+
+        $this->redirect('financeiro');
+    }
+
     public function recuperarCobranca()
     {
         $this->validarCsrfPost();
@@ -412,7 +638,11 @@ class FinanceiroController extends Controller
                 (int) ($usuario['CLI_ID'] ?? 0),
                 (int) ($_POST['cobranca_id'] ?? 0)
             );
-            Session::flash($resultado['sucesso'] ? 'success' : 'warning', $resultado['mensagem']);
+            if (($resultado['status'] ?? '') === 'pago') {
+                Auth::atualizarStatusCliente();
+            }
+            Session::flash($resultado['sucesso'] ? 'success' : 'warning',
+                $resultado['mensagem'] ?? 'Consulte o status do Pix no Financeiro.');
         }catch(\DomainException $e){
             Session::flash('error', 'Não foi possível recuperar esta cobrança.');
         }catch(\Throwable $e){

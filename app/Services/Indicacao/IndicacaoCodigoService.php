@@ -16,7 +16,7 @@ class IndicacaoCodigoService
     private $trans;
     private $db;
 
-    public function __construct(IndicacaoCodigo $model=null, CodigoIndicacaoGeneratorInterface $gen=null, CodigoIndicacaoNormalizer $norm=null, IndicacaoAuditoriaService $audit=null, IndicacaoStatusTransitionService $trans=null, PDO $db=null)
+    public function __construct(?IndicacaoCodigo $model=null, ?CodigoIndicacaoGeneratorInterface $gen=null, ?CodigoIndicacaoNormalizer $norm=null, ?IndicacaoAuditoriaService $audit=null, ?IndicacaoStatusTransitionService $trans=null, ?PDO $db=null)
     {
         $this->db = $db ?: Database::getInstance();
         $this->model = $model ?: new IndicacaoCodigo($this->db);

@@ -32,6 +32,9 @@ if(!function_exists('nomeCorPlanoAdmin')){
 }
 
 ?>
+<a class="btn btn-outline-secondary mb-3" href="<?= BASE_URL; ?>/index.php?url=financeiroAdmin/cancelamentoPrePago">
+    Cancelamentos pré-pagos
+</a>
 <div class="card">
 
     <div class="card-header">
@@ -492,6 +495,11 @@ if(!function_exists('nomeCorPlanoAdmin')){
 
                                 <td>
                                     <?= htmlspecialchars($cliente['CLI_Nome']); ?>
+                                    <?php if (!empty($clientesComPrePago[(int) $cliente['CLI_ID']])) { ?>
+                                        <a class="d-block small" href="<?= BASE_URL; ?>/index.php?url=financeiroAdmin/cancelamentoPrePago&amp;cliente_id=<?= (int) $cliente['CLI_ID']; ?>">
+                                            Devoluções pré-pagas
+                                        </a>
+                                    <?php } ?>
                                 </td>
 
                                 <td>

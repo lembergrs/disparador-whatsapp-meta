@@ -40,7 +40,7 @@ class Plano
             error_log('Planos publicos indisponiveis: migration PLA_Publico pendente.');
             return [];
         }
-        $filtroPublico = "AND PLA_Publico = 'S'";
+        $filtroPublico = "AND PLA_Publico = 'S'" . $this->filtroModalidadePublica();
 
         $sql = $this->db->query("
             SELECT *
@@ -55,9 +55,8 @@ class Plano
 
     public function buscarPublico($id)
     {
-        $filtroPublico = $this->colunaPublicoExiste()
-            ? "AND PLA_Publico = 'S'"
-            : '';
+        $filtroPublico = ($this->colunaPublicoExiste() ? "AND PLA_Publico = 'S'" : '')
+            . $this->filtroModalidadePublica();
 
         $sql = $this->db->prepare("
             SELECT *
@@ -171,6 +170,14 @@ class Plano
         return $sql->execute([$id]);
     }
 
+    public static function aceitaMigracaoPrePago(array $plano): bool
+    {
+        $nome = mb_strtolower(trim((string) ($plano['PLA_Nome'] ?? '')), 'UTF-8');
+
+        return in_array($nome, ['básico', 'basico', 'profissional'], true)
+            && self::valorPorCiclo($plano, 'mensal') > 0;
+    }
+
     public static function cicloValido($ciclo)
     {
         return array_key_exists($ciclo, self::CICLOS);
@@ -207,6 +214,13 @@ class Plano
         }
 
         return $mensal * self::mesesPorCiclo($ciclo);
+    }
+
+    private function filtroModalidadePublica(): string
+    {
+        $coluna = $this->db->query("SHOW COLUMNS FROM planos LIKE 'PLA_Modalidade'")->fetchColumn();
+
+        return $coluna ? " AND PLA_Modalidade = 'recorrente'" : '';
     }
 
     private function colunaPublicoExiste()

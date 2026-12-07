@@ -366,9 +366,44 @@ class NfseEmissao
         return $vigentes;
     }
 
-    public function prepararProcessamento($nfseId, $statusAtualEsperado)
+    public function prepararProcessamento($nfseId, $statusAtualEsperado, ?array $snapshotEditado = null)
     {
-        return $this->atualizarStatus($nfseId, self::STATUS_PROCESSANDO, [], $statusAtualEsperado);
+        if (!self::transicaoPermitida($statusAtualEsperado, self::STATUS_PROCESSANDO)) {
+            throw new \InvalidArgumentException('Transição de status de NFS-e não permitida.');
+        }
+
+        $camposDescricao = '';
+        $filtroDescricao = '';
+        $params = [
+            ':status' => self::STATUS_PROCESSANDO,
+            ':id' => (int) $nfseId,
+            ':status_atual' => $statusAtualEsperado,
+        ];
+        if ($snapshotEditado !== null) {
+            $camposDescricao = 'NFE_CodigoTributacaoNacional = COALESCE(NFE_CodigoTributacaoNacional, :codigo),
+                NFE_DescricaoServicoSnapshot = :descricao, NFE_DescricaoServico = :descricao_legado,';
+            $filtroDescricao = 'AND NFE_NumDps IS NULL';
+            $params[':codigo'] = $snapshotEditado['codigo_tributacao_nacional'];
+            $params[':descricao'] = $snapshotEditado['descricao_servico'];
+            $params[':descricao_legado'] = $snapshotEditado['descricao_servico'];
+            if (isset($snapshotEditado['valor_fiscal'])) {
+                $camposDescricao .= ' NFE_ValorFiscal = :valor_fiscal,';
+                $params[':valor_fiscal'] = $snapshotEditado['valor_fiscal'];
+            }
+        }
+        $sql = $this->db->prepare("
+            UPDATE nfse_emissoes
+            SET {$camposDescricao}
+                NFE_Status = :status,
+                NFE_UltimoErroTipo = NULL,
+                NFE_UltimoErroCodigo = NULL,
+                NFE_UltimoErroMensagem = NULL,
+                NFE_DataAtualizacao = NOW()
+            WHERE NFE_ID = :id AND NFE_Status = :status_atual {$filtroDescricao}
+        ");
+        $sql->execute($params);
+
+        return $sql->rowCount() === 1;
     }
 
     public function persistirSucessoEmissao($nfseId, array $resultado)

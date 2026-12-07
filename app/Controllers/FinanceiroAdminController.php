@@ -23,16 +23,112 @@ class FinanceiroAdminController extends Controller
 
         $clientesFinanceiro =
             $clienteModel->listarFinanceiro();
+        $cobrancas = $cobrancaModel->listar();
+        $clientesComPrePago = [];
+        foreach ($cobrancas as $cobranca) {
+            if (($cobranca['COB_Origem'] ?? '') === \Models\PagamentoPrePago::ORIGEM
+                && ($cobranca['COB_Status'] ?? '') === 'pago') {
+                $clientesComPrePago[(int) $cobranca['CLI_ID']] = true;
+            }
+        }
 
         $this->view(
             'financeiro_admin/index',
             [
                 'titulo' => 'Financeiro',
                 'planos' => $planoModel->listarAtivos(),
-                'cobrancas' => $cobrancaModel->listar(),
+                'cobrancas' => $cobrancas,
+                'clientesComPrePago' => $clientesComPrePago,
                 'clientesFinanceiro' => $clientesFinanceiro
             ]
         );
+    }
+
+    public function cancelamentoPrePago()
+    {
+        Auth::admin();
+        $clienteId = filter_input(INPUT_GET, 'cliente_id', FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+        $servico = new \Services\CancelamentoPrePagoService();
+        $pagina = filter_input(INPUT_GET, 'pagina', FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]) ?: 1;
+        if (!$clienteId) {
+            $this->view('financeiro_admin/cancelamentos_pre_pago', [
+                'titulo' => 'Cancelamentos pré-pagos',
+                'listagem' => $servico->listar($pagina),
+            ]);
+            return;
+        }
+
+        $cliente = (new Cliente())->buscar($clienteId);
+        if (!$cliente) {
+            Session::flash('error', 'Cliente não encontrado.');
+            $this->redirect('financeiroAdmin/cancelamentoPrePago');
+            return;
+        }
+        $cancelamento = $servico->buscar($clienteId);
+        $vagasPrePago = [];
+        $plano = (new Plano())->buscar((int) ($cliente['CLI_Plano_DR'] ?? 0)) ?: [];
+        if ($cancelamento || \Services\PlanoPrePagoConfigService::ehPrePago($plano)
+            || ($cliente['CLI_AbaterSaldoPrePago'] ?? 'N') === 'S') {
+            $vagasPrePago = (new \Services\DevolucaoVagaPrePagoService())->listar($clienteId);
+        }
+
+        $this->view('financeiro_admin/cancelamento_pre_pago', [
+            'titulo' => 'Cancelamento pré-pago',
+            'cliente' => $cliente,
+            'cancelamento' => $cancelamento,
+            'vagasPrePago' => $vagasPrePago,
+            'pagina' => $pagina,
+        ]);
+    }
+
+    public function atualizarCancelamentoPrePago()
+    {
+        $this->validarCsrfPost();
+        Auth::admin();
+        Auth::bloquearAcaoSensivelEmImpersonacao();
+        $clienteId = filter_input(INPUT_POST, 'cliente_id', FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]) ?: 0;
+        $administradorId = (int) (Auth::usuario()['id'] ?? 0);
+
+        try {
+            $servico = new \Services\CancelamentoPrePagoService();
+            $acao = $_POST['acao'] ?? '';
+            if ($acao === 'apurar') {
+                $servico->apurar($clienteId);
+                Session::flash('success', 'Saldo apurado.');
+            } elseif ($acao === 'aprovar') {
+                $servico->aprovarDevolucao($clienteId, $administradorId);
+                Session::flash('success', 'Devolução aprovada e saldo reservado.');
+            } elseif ($acao === 'aprovar_vaga') {
+                $vagaId = filter_input(INPUT_POST, 'vaga_id', FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]) ?: 0;
+                (new \Services\DevolucaoVagaPrePagoService())->aprovar($clienteId, $vagaId, $administradorId);
+                Session::flash('success', 'Devolução aprovada e vaga retirada do limite de usuários.');
+            } elseif (in_array($acao, ['confirmar', 'confirmar_vaga'], true)) {
+                $valor = $_POST['valor_pago'] ?? '';
+                if (!is_string($valor) || !preg_match('/^([0-9]{1,8})(?:[,.]([0-9]{1,2}))?$/D', trim($valor), $partes)) {
+                    throw new \DomainException('Informe o valor efetivamente devolvido.');
+                }
+                $centavos = (int) $partes[1] * 100 + (int) str_pad($partes[2] ?? '', 2, '0');
+                $referencia = is_string($_POST['referencia'] ?? null) ? $_POST['referencia'] : '';
+                if ($acao === 'confirmar_vaga') {
+                    $vagaId = filter_input(INPUT_POST, 'vaga_id', FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]) ?: 0;
+                    (new \Services\DevolucaoVagaPrePagoService())->confirmar($clienteId, $vagaId, $administradorId, $centavos, $referencia);
+                    Session::flash('success', 'Devolução da vaga confirmada.');
+                } else {
+                    $servico->registrarDevolucaoConfirmada($clienteId, $administradorId, $referencia, $centavos);
+                    Session::flash('success', 'Devolução confirmada e saldo baixado.');
+                }
+            } else {
+                throw new \DomainException('Ação inválida para o cancelamento.');
+            }
+        } catch (\DomainException $e) {
+            Session::flash('error', $e->getMessage());
+        } catch (\Throwable $e) {
+            error_log('[financeiroAdmin/atualizarCancelamentoPrePago] ' . get_class($e));
+            Session::flash('error', 'Não foi possível atualizar o cancelamento.');
+        }
+
+        $pagina = filter_input(INPUT_POST, 'pagina', FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]) ?: 1;
+        $this->redirect('financeiroAdmin/cancelamentoPrePago&cliente_id=' . $clienteId . '&pagina=' . $pagina);
     }
 
     public function salvarPlano()

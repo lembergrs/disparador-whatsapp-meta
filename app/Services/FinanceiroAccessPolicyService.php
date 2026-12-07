@@ -14,7 +14,7 @@ class FinanceiroAccessPolicyService
     private $diasTolerancia;
     private $diretorioObservabilidade;
 
-    public function __construct($assinaturas = null, $cobrancas = null, callable $agora = null, callable $logger = null, $diasTolerancia = null, $diretorioObservabilidade = null)
+    public function __construct($assinaturas = null, $cobrancas = null, ?callable $agora = null, ?callable $logger = null, $diasTolerancia = null, $diretorioObservabilidade = null)
     {
         $this->assinaturas = $assinaturas ?: new Assinatura();
         $this->cobrancas = $cobrancas ?: new Cobranca();

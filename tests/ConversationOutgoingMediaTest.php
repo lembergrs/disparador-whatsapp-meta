@@ -16,7 +16,7 @@ $painel = file_get_contents($root . '/app/Views/conversas/partials/painel.php');
 $index = file_get_contents($root . '/app/Views/conversas/index.php');
 
 centralAttachmentAssert(strpos($meta, 'public function enviarMidia(') !== false, 'MetaService deve enviar mídia por media_id');
-centralAttachmentAssert(strpos($meta, "'type' => $tipo") !== false, 'payload deve usar o tipo da mídia');
+centralAttachmentAssert(strpos($meta, "'type' => \$tipo") !== false, 'payload deve usar o tipo da mídia');
 centralAttachmentAssert(strpos($meta, "\$conteudo = ['id' => \$mediaId]") !== false, 'payload deve referenciar media_id');
 centralAttachmentAssert(strpos($meta, "\$conteudo['caption'] = \$caption") !== false, 'mídia deve aceitar legenda');
 centralAttachmentAssert(strpos($meta, "\$conteudo['filename']") !== false, 'documento deve preservar filename');

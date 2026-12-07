@@ -19,13 +19,13 @@ class IndicacaoPrimeiroPagamentoService
     private $elegibilidade;
 
     public function __construct(
-        Cliente $clientes = null,
-        IndicacaoCampanha $campanhas = null,
-        IndicacaoCodigo $codigosModel = null,
-        IndicacaoCodigoService $codigos = null,
-        Indicacao $indicacoes = null,
-        IndicacaoElegibilidadeService $elegibilidade = null,
-        PDO $db = null
+        ?Cliente $clientes = null,
+        ?IndicacaoCampanha $campanhas = null,
+        ?IndicacaoCodigo $codigosModel = null,
+        ?IndicacaoCodigoService $codigos = null,
+        ?Indicacao $indicacoes = null,
+        ?IndicacaoElegibilidadeService $elegibilidade = null,
+        ?PDO $db = null
     ) {
         $db = $db ?: Database::getInstance();
         $this->clientes = $clientes ?: new Cliente($db);
