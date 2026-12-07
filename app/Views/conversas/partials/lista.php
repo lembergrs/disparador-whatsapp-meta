@@ -147,6 +147,11 @@ title="<?= htmlspecialchars($ultimaMensagemExibicao, ENT_QUOTES, 'UTF-8'); ?>"
 
 </div>
 
+<small class="d-block <?= $ativa ? 'text-white' : 'text-muted'; ?>">
+    WhatsApp da empresa:
+    <?= htmlspecialchars(($conversa['ContaMetaNumero'] ?? '') ?: 'Número indisponível', ENT_QUOTES, 'UTF-8'); ?>
+</small>
+
 <?php if(!empty($conversa['Etiquetas'])){ ?>
 
     <div class="mt-1">

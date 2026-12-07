@@ -531,6 +531,8 @@ class Conversa
         $sql = "
             SELECT
                 c.*,
+                a.MTA_Nome AS ContaMetaNome,
+                a.MTA_NumeroTelefone AS ContaMetaNumero,
                 r.USU_Nome AS ResponsavelNome,
                 r.USU_ID AS ResponsavelId,
 
@@ -545,6 +547,9 @@ class Conversa
                 ) AS Etiquetas
 
             FROM conversas c
+            LEFT JOIN meta_contas a
+                ON a.MTA_ID = c.MTA_ID
+                AND a.CLI_ID = c.CLI_ID
 
             LEFT JOIN conversa_etiqueta_vinculos v
                 ON v.CVS_ID = c.CVS_ID
@@ -560,7 +565,7 @@ class Conversa
 
             WHERE " . implode(' AND ', $where) . "
 
-            GROUP BY c.CVS_ID
+            GROUP BY c.CVS_ID, a.MTA_Nome, a.MTA_NumeroTelefone
 
             ORDER BY c.CVS_DataUltimaMensagem DESC
 
@@ -769,9 +774,14 @@ class Conversa
         $sql = $this->db->prepare("
             SELECT
                 c.*,
+                a.MTA_Nome AS ContaMetaNome,
+                a.MTA_NumeroTelefone AS ContaMetaNumero,
                 r.USU_Nome AS ResponsavelNome,
                 r.USU_ID AS ResponsavelId
             FROM conversas c
+            LEFT JOIN meta_contas a
+                ON a.MTA_ID = c.MTA_ID
+                AND a.CLI_ID = c.CLI_ID
             LEFT JOIN usuarios r
                 ON r.USU_ID = c.CON_Responsavel_USU_ID
                 AND r.CLI_ID = c.CLI_ID
