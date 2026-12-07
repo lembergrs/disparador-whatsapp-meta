@@ -118,8 +118,7 @@ style="display:none;"
                     <th>Nome</th>
                     <th>Status</th>
                     <th>Contatos</th>
-                    <th>Enviados</th>
-                    <th>Erros</th>
+                    <th>Aceitas para processamento</th>
                     <th>Ações</th>
 
                 </tr>
@@ -178,10 +177,6 @@ style="display:none;"
 
                 <td>
                     <?= $campanha['CAM_TotalEnviados']; ?>
-                </td>
-
-                <td>
-                    <?= $campanha['CAM_TotalErros']; ?>
                 </td>
 
                 <td>
