@@ -292,6 +292,23 @@ class MetaConta
         return $sql->fetch(PDO::FETCH_ASSOC);
     }
 
+    public function identificarContasPorCliente(int $clienteId, array $ids): array
+    {
+        if (!$ids) {
+            return [];
+        }
+
+        $parametros = implode(', ', array_fill(0, count($ids), '?'));
+        $sql = $this->db->prepare("
+            SELECT MTA_ID, MTA_Nome, MTA_NumeroTelefone
+            FROM meta_contas
+            WHERE CLI_ID = ? AND MTA_ID IN ($parametros)
+        ");
+        $sql->execute(array_merge([$clienteId], $ids));
+
+        return $sql->fetchAll(PDO::FETCH_UNIQUE | PDO::FETCH_ASSOC);
+    }
+
     public function buscarPorCliente($id, $clienteId)
     {
         $sql = $this->db->prepare("

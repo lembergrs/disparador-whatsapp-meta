@@ -294,7 +294,7 @@ class Campanha
             $parametros = implode(', ', array_fill(0, count($lote), '?'));
 
             $mensagens = $this->db->prepare("
-                SELECT msg.MSG_MetaMessageId, msg.MSG_Status, msg.MSG_CodigoErro, msg.MSG_MensagemErro
+                SELECT msg.MSG_MetaMessageId, msg.MSG_Status, msg.MSG_CodigoErro, msg.MSG_MensagemErro, cv.MTA_ID
                 FROM conversa_mensagens msg
                 INNER JOIN conversas cv ON cv.CVS_ID = msg.CVS_ID
                 WHERE msg.MSG_MetaMessageId IN ($parametros)
