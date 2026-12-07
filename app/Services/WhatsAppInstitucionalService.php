@@ -88,7 +88,7 @@ class WhatsAppInstitucionalService
 
     public static function eventosConfiguraveis(): array
     {
-        return array_keys(self::TEMPLATES + self::eventosFinanceiros());
+        return array_merge(array_keys(self::TEMPLATES + self::eventosFinanceiros()), [EventoNotificacao::TRIAL_3_DIAS]);
     }
 
     private static function eventosFinanceiros(): array
@@ -106,6 +106,9 @@ class WhatsAppInstitucionalService
 
     public static function parametrosEvento(string $evento): array
     {
+        if ($evento === EventoNotificacao::TRIAL_3_DIAS) {
+            return ['nome'];
+        }
         return self::TEMPLATES[$evento]['parametros'] ?? self::eventosFinanceiros()[$evento][1] ?? [];
     }
 

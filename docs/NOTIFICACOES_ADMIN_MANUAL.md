@@ -82,3 +82,10 @@ O comando usa lock, lotes de 100 e revalida antes da reserva se o cliente segue 
 5. Prepare clientes com 23h59 e 24h e conecte um antes do comando para validar a rechecagem.
 6. Conclua Embedded Signup pelo backend e confira o evento após persistência.
 7. No detalhe, confira template, telefone mascarado, tentativas, message ID ou erro sanitizado.
+
+
+## Aviso de trial pelo WhatsApp
+
+Em **Trial termina em 3 dias → Configurar WhatsApp**, selecione o template aprovado `3_dias_para_o_fim_do_trial` da conta institucional. O corpo usa `{{1}}` para o nome do cliente. Marque WhatsApp como ativo e salve a configuração de canais.
+
+A rotina `processar_notificacoes_onboarding.php` inclui esse aviso no mesmo agendamento. Ela considera o quarto dia completo desde o início do trial, clientes que ainda estão em avaliação e o limite de mensagens. O registro de notificação impede duplicidade. O novo disparo é exclusivo do WhatsApp. Faça a homologação em ambiente isolado com cliente e telefone de teste antes de ativar o canal em produção.

@@ -25,6 +25,41 @@ class NotificacaoOnboarding
         $sql->execute([(int)$clienteId]); return (bool)$sql->fetchColumn();
     }
 
+    public function listarTrialTresDias(int $ultimoId, int $limite, ?int $clienteId = null): array
+    {
+        $limite = max(1, min(500, $limite));
+        $filtroCliente = $clienteId === null ? '' : 'AND c.CLI_ID = ?';
+        $sql = $this->db->prepare("
+            SELECT c.CLI_ID, c.CLI_Nome, c.CLI_NomeFantasia, c.CLI_Email, c.CLI_Telefone
+            FROM clientes c
+            LEFT JOIN consumo_mensal cm ON cm.CLI_ID = c.CLI_ID AND cm.CMS_AnoMes = ?
+            WHERE c.CLI_ID > ? $filtroCliente
+              AND c.CLI_Ativo = 'S' AND c.CLI_StatusCadastro = 'ativo' AND c.CLI_StatusPagamento = 'pendente'
+              AND COALESCE(c.CLI_TipoConta, '') <> 'cliente_partner_vinculado'
+              AND NOT EXISTS (
+                  SELECT 1 FROM parceiros_api p
+                  WHERE p.CLI_ID = c.CLI_ID AND c.CLI_TipoConta = 'cliente_partner'
+                    AND p.PAR_Ativo = 'S' AND p.PAR_StatusCadastro = 'aprovado'
+              )
+              AND c.CLI_DataLiberacao > DATE_SUB(NOW(), INTERVAL 5 DAY)
+              AND c.CLI_DataLiberacao <= DATE_SUB(NOW(), INTERVAL 4 DAY)
+              AND COALESCE(cm.CMS_Mensagens, 0) < 200
+              AND NOT EXISTS (
+                  SELECT 1 FROM notificacoes n
+                  WHERE n.CLI_ID = c.CLI_ID AND n.NOT_Tipo = ? AND n.NOT_Canal = 'whatsapp'
+                    AND n.NOT_Status IN ('enviada', 'processando', 'erro_definitivo')
+              )
+            ORDER BY c.CLI_ID ASC LIMIT $limite
+        ");
+        $params = [date('Ym'), $ultimoId];
+        if ($clienteId !== null) {
+            $params[] = $clienteId;
+        }
+        $params[] = EventoNotificacao::TRIAL_3_DIAS;
+        $sql->execute($params);
+        return $sql->fetchAll(PDO::FETCH_ASSOC);
+    }
+
     public static function elegivelPorDados(array $cliente, $agora = null)
     {
         $agora = $agora ?: new \DateTimeImmutable();
