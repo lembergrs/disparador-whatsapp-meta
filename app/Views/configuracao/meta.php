@@ -219,9 +219,19 @@ $adminPodeAtualizarStatusMeta =
                                             <?php } ?>
                                             <?php $pagamentoStatus=$conta['MTA_PagamentoMetaStatus']??null; ?>
                                             <div class="mt-2"><strong>Forma de pagamento Meta:</strong>
-                                                <?php if($pagamentoStatus==='confirmado_cliente'){ ?><span class="badge badge-success">Confirmada pelo cliente</span><div class="small text-muted mt-1">Você informou que a forma de pagamento da Meta já foi configurada.</div>
+                                                <?php if($pagamentoStatus==='confirmado_cliente'){ ?><span class="badge badge-secondary">Informada pelo cliente</span><div class="small text-muted mt-1">O cliente informou que cadastrou a forma de pagamento na Meta. A cobrança é verificada pela Meta durante o envio.</div>
                                                 <?php }else{ ?><span class="badge badge-warning"><?= $pagamentoStatus==='pendente_confirmacao'?'Pendente de confirmação':'Ainda não confirmada'; ?></span><div class="alert alert-warning py-2 mt-2">As tarifas das mensagens do WhatsApp são cobradas diretamente pela Meta. Configure uma forma de pagamento na sua conta do WhatsApp e, depois, confirme abaixo.</div><?php } ?>
                                             </div>
+                                            <?php $falhaFaturamento = $falhasFaturamentoMeta[(int) $conta['MTA_ID']] ?? null; ?>
+                                            <?php if ($falhaFaturamento !== null) { ?>
+                                                <div class="alert alert-warning py-2 mt-2 mb-2">
+                                                    <strong>Falha de faturamento informada pela Meta (131042)</strong>
+                                                    <div class="small">Última ocorrência registrada em <?= date('d/m/Y H:i', strtotime($falhaFaturamento)); ?>.</div>
+                                                    <p class="small mb-1"><?= htmlspecialchars(\Services\MetaErrorMessageService::amigavel('131042'), ENT_QUOTES, 'UTF-8'); ?></p>
+                                                    <a href="<?= \Services\MetaHealthService::META_WHATSAPP_MANAGER_URL; ?>"
+                                                       target="_blank" rel="noopener noreferrer">Abrir WhatsApp Manager</a>
+                                                </div>
+                                            <?php } ?>
                                             <?php require __DIR__ . '/_meta_health.php'; ?>
                                         </td>
 
@@ -229,7 +239,7 @@ $adminPodeAtualizarStatusMeta =
                                             <?php if(($conta['MTA_PagamentoMetaStatus']??null)!=='confirmado_cliente'){ ?><a class="btn btn-warning btn-sm" target="_blank" rel="noopener noreferrer" href="https://business.facebook.com/wa/manage/home/"><i class="fas fa-external-link-alt"></i> Configurar na Meta</a>
                                             <form method="POST" action="<?= BASE_URL; ?>/index.php?url=configuracao/confirmarPagamentoMeta" class="d-inline"><?= \Core\Csrf::input(); ?><input type="hidden" name="conta_id" value="<?= (int)$conta['MTA_ID']; ?>"><button type="submit" class="btn btn-success btn-sm"><i class="fas fa-check"></i> Já configurei</button></form><?php } ?>
                                             <?php if(($conta['MTA_Status'] ?? '') === 'conectado' && $pagamentoStatus === 'confirmado_cliente'){ ?>
-                                                <div class="alert alert-success py-1 mb-2">WhatsApp conectado e pronto para uso.</div>
+                                                <div class="alert alert-success py-1 mb-2">WhatsApp conectado.</div>
                                             <?php }elseif(($conta['MTA_Status'] ?? '') === 'conectado'){ ?>
                                                 <div class="alert alert-warning py-1 mb-2">Número conectado. Falta configurar ou confirmar a forma de pagamento na Meta para liberar os envios.</div>
                                             <?php }elseif(in_array(($conta['MTA_Status'] ?? ''), ['pendente_registro', 'erro_registro'], true)){ ?>

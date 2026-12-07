@@ -78,7 +78,7 @@ $statusMeta = $statusMetaLabel[$canSendMetaExibicao] ?? null;
     <?php elseif(!empty($diagnosticoMeta['disponivel'])): ?>
         <div class="alert alert-success py-2 px-3 mt-2 mb-2">
             <i class="fas fa-check-circle"></i>
-            A Meta não informou nenhuma pendência de saúde para esta conta.
+            O diagnóstico de saúde da Meta está sem pendências. A situação do faturamento é verificada nos envios.
         </div>
     <?php else: ?>
         <div class="small text-muted mt-2">

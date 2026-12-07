@@ -1254,6 +1254,7 @@ class ConfiguracaoController extends Controller
             [
                 'titulo' => 'Números WhatsApp',
                 'contas' => $contas,
+                'falhasFaturamentoMeta' => (new \Models\Conversa())->listarFalhasFaturamentoMetaPorNumero((int) $usuario['CLI_ID'], $contas),
                 'limiteNumeros' => $limiteNumeros,
                 'coexistenceDisponivel' => $this->coexistenceEligibility()->availableForClient((int) $usuario['CLI_ID'])
             ]
