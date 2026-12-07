@@ -79,6 +79,51 @@ class Cobranca
         return (int) $sql->fetchColumn();
     }
 
+    public function registrarExcedenteDoMesAnterior(int $cobrancaId, string $inicioMes, string $fimMes, string $competencia): bool
+    {
+        if (!$this->colunaExiste('cobrancas', 'COB_CompetenciaExcedente')) {
+            return false;
+        }
+
+        $cobranca = $this->buscarParaAtualizacao($cobrancaId);
+        if (!$cobranca || !in_array($cobranca['COB_Status'], ['pendente', 'vencido'], true)
+            || $cobranca['COB_Tipo'] !== 'mensalidade'
+            || in_array($cobranca['COB_Origem'] ?? '', ['partner_api', 'pre_pago'], true)
+            || !empty($cobranca['COB_DataPagamento']) || !empty($cobranca['COB_ProviderPaymentId'])
+            || $cobranca['COB_CompetenciaExcedente'] !== null
+            || (int) $cobranca['COB_AdicionaisCentavos'] !== 0
+            || $cobranca['COB_DataVencimento'] < $inicioMes || $cobranca['COB_DataVencimento'] >= $fimMes) {
+            return false;
+        }
+
+        $sql = $this->db->prepare("
+            SELECT ROUND(SUM(EXC_ValorTotal) * 100)
+            FROM excedentes_mensais
+            WHERE CLI_ID = ? AND EXC_AnoMes = ? AND EXC_Status = 'pendente' AND EXC_ValorTotal > 0
+        ");
+        $sql->execute([(int) $cobranca['CLI_ID'], $competencia]);
+        $adicionais = (int) $sql->fetchColumn();
+        if ($adicionais <= 0) {
+            return false;
+        }
+
+        $sql = $this->db->prepare("
+            UPDATE cobrancas
+            SET COB_CompetenciaExcedente = ?, COB_AdicionaisCentavos = ?, COB_Valor = COB_Valor + (? / 100.0)
+            WHERE COB_ID = ?
+        ");
+        try {
+            $sql->execute([$competencia, $adicionais, $adicionais, $cobrancaId]);
+        } catch (PDOException $e) {
+            if ((int) ($e->errorInfo[1] ?? 0) === 1062) {
+                return false;
+            }
+            throw $e;
+        }
+
+        return $sql->rowCount() === 1;
+    }
+
     public function registrarComposicaoDesconto($id, array $dados)
     {
         $mapa = [
