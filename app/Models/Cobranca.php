@@ -257,6 +257,8 @@ class Cobranca
     {
         $sql = $this->db->prepare("
             SELECT c.COB_ID, c.CLI_ID, c.PLA_ID, c.COB_DataPagamento, c.COB_Valor, c.COB_ProviderPayload,
+                   c.COB_ValorBaseCentavos, c.COB_AdicionaisCentavos, c.COB_DescontoInicialCentavos,
+                   c.COB_DescontoIndicacaoCentavos, c.COB_CreditoPrePagoCentavos,
                    cli.CLI_Nome, cli.CLI_DataCadastro, p.PLA_Nome
             FROM cobrancas c
             INNER JOIN clientes cli ON cli.CLI_ID = c.CLI_ID

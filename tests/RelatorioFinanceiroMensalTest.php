@@ -67,4 +67,15 @@ if ($cobrancas->intervalo !== ['2025-12-01', '2026-02-01']
     throw new RuntimeException('Intervalo ou seleção do histórico incorretos.');
 }
 
+$composicao = RelatorioFinanceiroMensalService::composicao([
+    ['COB_ValorBaseCentavos'=>9790, 'COB_AdicionaisCentavos'=>3450, 'COB_DescontoIndicacaoCentavos'=>900],
+    ['COB_ValorBaseCentavos'=>9790, 'COB_CreditoPrePagoCentavos'=>4000],
+]);
+if ($composicao !== ['base'=>19580, 'extras'=>3450, 'abatimentos'=>4900]) {
+    throw new RuntimeException('Composição de duas cobranças incorreta.');
+}
+if (RelatorioFinanceiroMensalService::composicao([['COB_Valor'=>10]])['base'] !== null) {
+    throw new RuntimeException('Cobrança histórica sem composição não deve inferir a base.');
+}
+
 echo "RelatorioFinanceiroMensalTest OK\n";
