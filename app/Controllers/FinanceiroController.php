@@ -82,13 +82,7 @@ class FinanceiroController extends Controller
         if (PlanoPrePagoConfigService::contratacaoHabilitada() && Auth::trialEncerradoCliente() && !$assinaturaAtual) {
             $ativacaoPrePago = (new \Models\PagamentoPrePago())->buscarAtivacaoAberta((int) $usuario['CLI_ID']);
             if (!$ativacaoPrePago) {
-                foreach ($planoModel->listarAtivos() as $oferta) {
-                    if (($oferta['PLA_Publico'] ?? '') !== 'S' || !PlanoPrePagoConfigService::ehPrePago($oferta)) {
-                        continue;
-                    }
-                    $oferta['parametros'] = PlanoPrePagoConfigService::parametros($oferta);
-                    $ofertasPrePago[] = $oferta;
-                }
+                $ofertasPrePago = PlanoPrePagoConfigService::ofertasPublicas($planoModel);
             }
         }
 

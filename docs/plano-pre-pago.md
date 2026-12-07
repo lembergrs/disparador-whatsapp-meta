@@ -40,6 +40,14 @@ Cobrança Pix confirmada deve ser validada por identidade, valor e finalidade; e
 
 As tarifas da Meta são cobradas separadamente.
 
+## Oferta na landing e no Financeiro
+
+A landing apresenta o Pré-Pago como uma opção sem mensalidade para envios eventuais. Os planos mensais mantêm seus preços e franquias próprios. Os preços do Pré-Pago vêm do mesmo cadastro usado no Financeiro. O explicativo de utilização é compartilhado pelas duas telas.
+
+A oferta só aparece quando `PRE_PAGO_CONTRATACAO_HABILITADA=true` e existe um plano pré-pago ativo, público e com valores válidos. Clientes elegíveis contratam no Financeiro após a avaliação. O link público leva ao cadastro para iniciar a avaliação, e clientes existentes podem entrar na própria conta.
+
+Antes da abertura pública, conferir o cadastro comercial, o Pix confirmado pelo webhook e o débito dos envios reais. A abertura usa a configuração e o cadastro de plano existentes.
+
 ## Validação da publicação
 
 Validar a origem dos eventos de coexistência e conferir a primeira confirmação automática de Pix pelo webhook do Asaas e os primeiros envios reais com uma conta de teste. Manter a oferta pública desativada durante a conferência inicial.

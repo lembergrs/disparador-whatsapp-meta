@@ -1,11 +1,40 @@
 <section id="planos" class="py-5">
-<div class="container"><div class="text-center mb-4"><span class="badge badge-success mb-3">Planos simples</span><h2 class="site-section-title">Escolha o plano ideal para começar</h2><p class="text-muted">Todos os planos oferecem as ferramentas essenciais. Escolha pela quantidade de números, usuários e mensagens que sua empresa precisa.</p></div>
+<div class="container"><div class="text-center mb-4"><span class="badge badge-success mb-3">Planos simples</span><h2 class="site-section-title">Escolha o plano ideal para começar</h2><p class="text-muted"><?= !empty($ofertasPrePago) ? 'Use créditos para envios eventuais ou escolha uma mensalidade com franquia para uma operação recorrente.' : 'Escolha pela quantidade de números, usuários e mensagens que sua empresa precisa.'; ?></p></div>
 <div class="alert alert-light border text-center mb-4"><strong>Em todos os planos:</strong> campanhas com templates oficiais, listas de contatos e central de atendimento. Números elegíveis podem continuar usando o WhatsApp Business no celular.</div>
 <?php
 $planos = is_array($planos ?? null) ? $planos : [];
 $coresPermitidas = ['primary','secondary','success','danger','warning','info','light','dark'];
 $formatarQuantidade = function($quantidade,$singular,$plural){ $quantidade=(int)$quantidade; return number_format($quantidade,0,',','.') . ' ' . ($quantidade===1?$singular:$plural); };
 ?>
+<?php foreach (($ofertasPrePago ?? []) as $ofertaPrePago) {
+    $prePago = $ofertaPrePago['parametros'];
+    $moedaPrePago = \Services\ComposicaoPagamentoPrePago::class;
+?>
+    <article class="card border-success mb-4">
+        <div class="card-body p-4">
+            <div class="row align-items-center">
+                <div class="col-lg-7">
+                    <h3 class="h4 font-weight-bold"><?= htmlspecialchars($ofertaPrePago['PLA_Nome'], ENT_QUOTES, 'UTF-8'); ?></h3>
+                    <p class="text-muted mb-2">Para quem envia em datas pontuais ou tem volume que varia ao longo do mês.</p>
+                    <p class="mb-2"><strong>R$ <?= $moedaPrePago::valorDecimal($prePago['ativacao'], ','); ?></strong> de ativação única por Pix · Sem mensalidade</p>
+                    <p class="mb-2"><strong>R$ <?= $moedaPrePago::valorDecimal($prePago['disparo'], ','); ?></strong> por tentativa de envio do Disparador · Tarifas da Meta à parte</p>
+                    <p class="mb-2"><?= $formatarQuantidade($prePago['numeros'], 'número WhatsApp', 'números WhatsApp'); ?> · <?= $formatarQuantidade($prePago['usuarios'], 'usuário', 'usuários'); ?> incluídos</p>
+                    <p class="mb-3">Recarga a partir de R$ <?= $moedaPrePago::valorDecimal($prePago['recarga_minima'], ','); ?> · R$ <?= $moedaPrePago::valorDecimal($prePago['usuario_adicional'], ','); ?> por vaga adicional</p>
+                </div>
+                <div class="col-lg-5 text-lg-right mb-3">
+                    <a href="<?= BASE_URL; ?>/index.php?url=site/cadastro" class="btn btn-success">Começar teste grátis</a>
+                    <p class="small text-muted mt-2 mb-1">Escolha o Pré-Pago no Financeiro após a avaliação.</p>
+                    <a href="<?= BASE_URL; ?>/index.php?url=login" class="small">Já tenho conta</a>
+                </div>
+            </div>
+            <?php require __DIR__ . '/../../partials/regras_pre_pago.php'; ?>
+        </div>
+    </article>
+<?php } ?>
+
+<?php if (!empty($ofertasPrePago) && !empty($planos)) { ?>
+    <h3 class="h4 text-center">Planos mensais com franquia</h3>
+<?php } ?>
 <?php if(!empty($planos)){ ?><div class="site-planos-header-acoes" aria-label="Navegação dos planos"><button type="button" class="btn btn-outline-success site-planos-carousel-controle" id="sitePlanosAnterior" aria-label="Plano anterior"><i class="fas fa-chevron-left"></i></button><button type="button" class="btn btn-outline-success site-planos-carousel-controle" id="sitePlanosProximo" aria-label="Próximo plano"><i class="fas fa-chevron-right"></i></button></div>
 <p class="text-center text-muted small mb-2">Compare a capacidade de cada plano. O teste gratuito permite conhecer a plataforma antes da contratação.</p>
 <div class="site-planos-carousel mt-4" id="sitePlanosCarousel">
@@ -96,5 +125,5 @@ if(!empty($whatsappSite['ativo']) && !empty($whatsappSite['telefone'])){
     </div>
 </div>
 
-<p class="text-center text-muted mt-3 mb-0">Não encontrou a configuração ideal? Fale com nossa equipe sobre o plano Enterprise.</p><div class="alert alert-light border text-center mt-3"><strong>A franquia corresponde ao uso do Disparador.net.</strong> Tarifas cobradas pela Meta não estão incluídas e seguem a política oficial vigente.</div><div class="text-center"><h3 class="h4 font-weight-bold">E se minha empresa ultrapassar a franquia?</h3><p class="text-muted">As mensagens excedentes à franquia do plano são cobradas conforme o consumo, além das tarifas aplicáveis da Meta. O envio continua sujeito às regras e aos limites da plataforma e da Meta.</p></div>
+<p class="text-center text-muted mt-3 mb-0">Não encontrou a configuração ideal? Fale com nossa equipe sobre o plano Enterprise.</p><div class="alert alert-light border text-center mt-3"><strong>A franquia corresponde ao uso do Disparador.net.</strong> Tarifas cobradas pela Meta não estão incluídas e seguem a política oficial vigente.</div><div class="text-center"><h3 class="h4 font-weight-bold">E se minha empresa ultrapassar a franquia do plano mensal?</h3><p class="text-muted">As mensagens excedentes à franquia do plano são cobradas conforme o consumo, além das tarifas aplicáveis da Meta. O envio continua sujeito às regras e aos limites da plataforma e da Meta.</p></div>
 </div></section>
