@@ -79,6 +79,7 @@ class CampanhaController extends Controller
             [
                 'titulo' => 'Campanhas',
                 'campanhas' => $campanhas,
+                'falhasNaFila' => $this->campanhaModel->contarFalhasNaFilaPorCampanha($campanhas),
                 'templates' => $templates,
                 'camposContato' => $camposContato,
                 'listas' => $listas,

@@ -38,6 +38,26 @@ class Campanha
         );
     }
 
+    public function contarFalhasNaFilaPorCampanha(array $campanhas): array
+    {
+        $totais = [];
+        $ids = array_map('intval', array_column($campanhas, 'CAM_ID'));
+
+        foreach (array_chunk($ids, 200) as $lote) {
+            $parametros = implode(', ', array_fill(0, count($lote), '?'));
+            $sql = $this->db->prepare("
+                SELECT CAM_ID, COUNT(*) AS total
+                FROM fila_envio
+                WHERE CAM_ID IN ($parametros) AND FIL_Status IN ('erro', 'failed')
+                GROUP BY CAM_ID
+            ");
+            $sql->execute($lote);
+            $totais += $sql->fetchAll(PDO::FETCH_KEY_PAIR);
+        }
+
+        return $totais;
+    }
+
     public function salvar($dados)
     {
         $sql = $this->db->prepare("
