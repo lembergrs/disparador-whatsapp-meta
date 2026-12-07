@@ -197,6 +197,45 @@ class FinanceiroAdminController extends Controller
             $this->redirect('financeiroAdmin');
         }
 
+        $planoModel = new Plano();
+        $plano = $planoModel->buscar($id);
+        if (!$plano) {
+            Session::flash('error', 'Plano inválido.');
+            $this->redirect('financeiroAdmin');
+        }
+
+        if (\Services\PlanoPrePagoConfigService::ehPrePago($plano)) {
+            $dados = [
+                'PLA_Nome' => trim((string) ($_POST['nome'] ?? '')),
+                'PLA_LimiteNumeros' => $_POST['numeros'] ?? '',
+                'PLA_LimiteUsuarios' => $_POST['usuarios'] ?? '',
+                'PLA_Cor' => $_POST['cor'] ?? '',
+                'PLA_Publico' => empty($_POST['publico']) ? 'N' : 'S',
+            ];
+            foreach (['Ativacao', 'Disparo', 'RecargaMinima', 'UsuarioAdicional'] as $campo) {
+                $valor = str_replace(',', '.', trim((string) ($_POST['pre_pago_' . $campo] ?? '')));
+                $dados['PLA_' . $campo . 'Centavos'] = preg_match('/^[0-9]{1,8}(?:\.[0-9]{1,2})?$/D', $valor)
+                    ? (int) round((float) $valor * 100)
+                    : 0;
+            }
+
+            try {
+                \Services\PlanoPrePagoConfigService::parametros($dados + $plano);
+                if ($dados['PLA_Nome'] === '') {
+                    throw new \DomainException();
+                }
+                if (!$planoModel->editarPrePago($id, $dados)) {
+                    throw new \RuntimeException();
+                }
+                Session::flash('success', 'Plano pré-pago atualizado com sucesso.');
+            } catch (\DomainException $e) {
+                Session::flash('error', 'Preencha o nome, os limites e os quatro valores positivos do plano pré-pago.');
+            } catch (\RuntimeException $e) {
+                Session::flash('error', 'Não foi possível atualizar o plano pré-pago.');
+            }
+            $this->redirect('financeiroAdmin');
+        }
+
         if(trim((string) ($_POST['valor_mensal'] ?? '')) === ''){
             Session::flash(
                 'error',
@@ -205,8 +244,6 @@ class FinanceiroAdminController extends Controller
 
             $this->redirect('financeiroAdmin');
         }
-
-        $planoModel = new Plano();
 
         $planoModel->editar($id, [
             'nome' => $_POST['nome'],

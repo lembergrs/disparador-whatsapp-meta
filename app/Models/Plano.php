@@ -122,6 +122,25 @@ class Plano
         return $sql->execute($valoresSql);
     }
 
+    public function editarPrePago(int $id, array $dados): bool
+    {
+        $sql = $this->db->prepare("
+            UPDATE planos SET
+                PLA_Nome = :PLA_Nome,
+                PLA_LimiteNumeros = :PLA_LimiteNumeros,
+                PLA_LimiteUsuarios = :PLA_LimiteUsuarios,
+                PLA_Cor = :PLA_Cor,
+                PLA_Publico = :PLA_Publico,
+                PLA_AtivacaoCentavos = :PLA_AtivacaoCentavos,
+                PLA_DisparoCentavos = :PLA_DisparoCentavos,
+                PLA_RecargaMinimaCentavos = :PLA_RecargaMinimaCentavos,
+                PLA_UsuarioAdicionalCentavos = :PLA_UsuarioAdicionalCentavos
+            WHERE PLA_ID = :id AND PLA_Modalidade = 'pre_pago' AND PLA_Ativo = 'S'
+        ");
+
+        return $sql->execute($dados + ['id' => $id]);
+    }
+
     public function editar($id, $dados)
     {
         $valores = $this->normalizarValoresCiclo($dados);
