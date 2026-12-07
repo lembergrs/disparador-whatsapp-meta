@@ -219,6 +219,11 @@ if(!function_exists('nomeCorPlanoAdmin')){
 
                                     data-nome="<?= htmlspecialchars($plano['PLA_Nome']); ?>"
 
+                                    data-pre-pago="<?= ($plano['PLA_Modalidade'] ?? '') === 'pre_pago' ? 'S' : 'N'; ?>"
+                                    <?php foreach (['Ativacao', 'Disparo', 'RecargaMinima', 'UsuarioAdicional'] as $campo): ?>
+                                        data-<?= strtolower($campo); ?>="<?= number_format((int) ($plano['PLA_' . $campo . 'Centavos'] ?? 0) / 100, 2, '.', ''); ?>"
+                                    <?php endforeach; ?>
+
                                     data-periodicidade="<?= $plano['PLA_Periodicidade']; ?>"
 
                                     data-cor="<?= htmlspecialchars(corPlanoAdmin($plano['PLA_Cor'] ?? '')); ?>"
@@ -687,6 +692,7 @@ tabindex="-1"
 
                     </div>
 
+                    <fieldset class="campos-plano-recorrente">
                     <div class="form-group">
 
                         <label>Periodicidade</label>
@@ -782,6 +788,24 @@ tabindex="-1"
 
                     </div>
 
+                    </fieldset>
+
+                    <fieldset id="camposPlanoPrePago" hidden disabled>
+                        <p class="text-muted">Sem mensalidade</p>
+                        <?php foreach ([
+                            'Ativacao' => 'Ativação única (R$)',
+                            'Disparo' => 'Valor por tentativa de envio (R$)',
+                            'RecargaMinima' => 'Recarga mínima (R$)',
+                            'UsuarioAdicional' => 'Valor por vaga adicional (R$)',
+                        ] as $campo => $rotulo): ?>
+                            <div class="form-group">
+                                <label for="pre_pago_<?= $campo; ?>"><?= $rotulo; ?></label>
+                                <input type="number" name="pre_pago_<?= $campo; ?>" id="pre_pago_<?= $campo; ?>"
+                                       class="form-control" min="0.01" max="99999999.99" step="0.01" required>
+                            </div>
+                        <?php endforeach; ?>
+                    </fieldset>
+
                     <div class="form-group">
 
                         <label>Limite de Números</label>
@@ -810,6 +834,7 @@ tabindex="-1"
 
                     </div>
 
+                    <fieldset class="campos-plano-recorrente">
                     <div class="form-group">
 
                         <label>Limite de Mensagens/Mês</label>
@@ -839,6 +864,7 @@ tabindex="-1"
                         >
 
                     </div>
+                    </fieldset>
 
                     <div class="form-group">
 
@@ -1081,6 +1107,11 @@ document.addEventListener('DOMContentLoaded', function(){
         document.getElementById('publico').checked =
             (botao.dataset.publico || 'S') === 'S';
 
+        mostrarCamposPrePago(botao.dataset.prePago === 'S');
+        ['Ativacao', 'Disparo', 'RecargaMinima', 'UsuarioAdicional'].forEach(function(campo){
+            document.getElementById('pre_pago_' + campo).value = botao.dataset[campo.toLowerCase()];
+        });
+
         atualizarPreviewCor();
 
         document.getElementById('formPlano').action =
@@ -1115,9 +1146,20 @@ document.addEventListener('DOMContentLoaded', function(){
 
     });
 
+    function mostrarCamposPrePago(prePago){
+        var campos = document.getElementById('camposPlanoPrePago');
+        campos.hidden = !prePago;
+        campos.disabled = !prePago;
+        document.querySelectorAll('#formPlano .campos-plano-recorrente').forEach(function(grupo){
+            grupo.hidden = prePago;
+            grupo.disabled = prePago;
+        });
+    }
+
     $('#modalPlano').on('hidden.bs.modal', function(){
 
         document.getElementById('formPlano').reset();
+        mostrarCamposPrePago(false);
 
         document.getElementById('plano_id').value = '';
 
