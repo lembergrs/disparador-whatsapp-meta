@@ -119,6 +119,7 @@ style="display:none;"
                     <th>Status</th>
                     <th>Contatos</th>
                     <th>Aceitas para processamento</th>
+                    <th>Falhas na fila</th>
                     <th>Ações</th>
 
                 </tr>
@@ -177,6 +178,10 @@ style="display:none;"
 
                 <td>
                     <?= $campanha['CAM_TotalEnviados']; ?>
+                </td>
+
+                <td>
+                    <?= (int) ($falhasNaFila[$campanha['CAM_ID']] ?? 0); ?>
                 </td>
 
                 <td>
