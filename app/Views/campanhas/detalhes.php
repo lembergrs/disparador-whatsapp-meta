@@ -10,7 +10,6 @@ function statusBadge($status)
         'cancelada' => 'danger',
         'pendente' => 'warning',
         'aguardando_confirmacao' => 'info',
-        'sent' => 'info',
         'enviado' => 'success',
         'enviada' => 'success',
         'entregue' => 'primary',
@@ -25,15 +24,7 @@ function statusBadge($status)
 
     $class = $classes[$status] ?? 'secondary';
 
-    $labels = [
-        'aguardando_confirmacao' => 'Aceita pela Meta',
-        'sent' => 'Enviada pela Meta',
-        'delivered' => 'Entregue',
-        'read' => 'Lida',
-        'failed' => 'Falha informada pela Meta',
-        'erro' => 'Falha no envio',
-    ];
-    $label = $labels[$status] ?? str_replace('_', ' ', $status);
+    $label = str_replace('_', ' ', $status);
 
     return '<span class="badge badge-' . $class . '">' . ucfirst($label) . '</span>';
 }
@@ -97,7 +88,7 @@ function dataBR($data)
 
         <div class="row">
 
-            <div class="col-md-3">
+            <div class="col-md-4">
 
                 <div class="small-box bg-info">
 
@@ -114,13 +105,13 @@ function dataBR($data)
 
             </div>
 
-            <div class="col-md-3">
+            <div class="col-md-4">
 
                 <div class="small-box bg-success">
 
                     <div class="inner">
-                        <h3><?= (int) ($resumoEntrega['aceitas'] ?? 0); ?></h3>
-                        <p>Aceitas pela Meta</p>
+                        <h3><?= $campanha['CAM_TotalEnviados']; ?></h3>
+                        <p>Enviados</p>
                     </div>
 
                     <div class="icon">
@@ -131,23 +122,13 @@ function dataBR($data)
 
             </div>
 
-            <div class="col-md-3">
-                <div class="small-box bg-primary">
-                    <div class="inner">
-                        <h3><?= (int) ($resumoEntrega['entregues'] ?? 0); ?></h3>
-                        <p>Entregas confirmadas</p>
-                    </div>
-                    <div class="icon"><i class="fas fa-check-double"></i></div>
-                </div>
-            </div>
-
-            <div class="col-md-3">
+            <div class="col-md-4">
 
                 <div class="small-box bg-danger">
 
                     <div class="inner">
-                        <h3><?= (int) ($resumoEntrega['falhas'] ?? 0); ?></h3>
-                        <p>Falhas</p>
+                        <h3><?= $campanha['CAM_TotalErros']; ?></h3>
+                        <p>Erros</p>
                     </div>
 
                     <div class="icon">
@@ -159,8 +140,6 @@ function dataBR($data)
             </div>
 
         </div>
-
-        <p class="text-muted">O aceite indica que a Meta recebeu a solicitação. As entregas e falhas são atualizadas conforme os retornos da Meta.</p>
 
         <?php $segmentacao = json_decode($campanha['CAM_SegmentacaoJson'] ?? '{}', true); ?>
         <?php if (!empty($segmentacao)) { ?>
@@ -236,7 +215,7 @@ function dataBR($data)
                     <td><?= $item['FIL_ID']; ?></td>
                     <td><?= $item['CON_Nome']; ?></td>
                     <td><?= $item['CON_Telefone']; ?></td>
-                    <td><?= statusBadge($item['status_relatorio']); ?></td>
+                    <td><?= statusBadge($item['FIL_Status']); ?></td>
                     <td><?= $item['FIL_Tentativas']; ?></td>
                     <td><?= dataBR($item['FIL_DataEnvio']); ?></td>
                     <td>
@@ -280,7 +259,7 @@ function dataBR($data)
                                         <div class="modal-header">
 
                                             <h4 class="modal-title">
-                                                Resposta inicial da API
+                                                Retorno Meta
                                             </h4>
 
                                             <button

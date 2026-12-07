@@ -79,7 +79,6 @@ class CampanhaController extends Controller
             [
                 'titulo' => 'Campanhas',
                 'campanhas' => $campanhas,
-                'resumoEntregas' => $this->campanhaModel->resumirEntregasPorCliente((int) $usuario['CLI_ID']),
                 'templates' => $templates,
                 'camposContato' => $camposContato,
                 'listas' => $listas,
@@ -238,13 +237,13 @@ class CampanhaController extends Controller
         $fila =
             $this->campanhaModel->listarFilaPorCliente($id, $usuario['CLI_ID']);
 
-        foreach ($fila as &$itemFila) {
-            if (in_array($itemFila['status_relatorio'], ['failed', 'erro'], true)) {
-                $itemFila['erro_detalhes'] = MetaErrorMessageService::detalhes(
-                    $itemFila['FIL_Retorno'],
-                    $itemFila['erro_webhook'] ?: $itemFila['FIL_Erro'],
-                    $itemFila['codigo_webhook']
-                );
+        foreach($fila as &$itemFila){
+            if(($itemFila['FIL_Status'] ?? '') === 'failed' || ($itemFila['FIL_Status'] ?? '') === 'erro'){
+                $itemFila['erro_detalhes'] = MetaErrorMessageService::detalhes($itemFila['FIL_Retorno'] ?? null, $itemFila['FIL_Erro'] ?? null);
+                $codigo=MetaErrorMessageService::codigoDoRetorno($itemFila['FIL_Retorno'] ?? null);
+                if($codigo !== ''){
+                    $itemFila['FIL_Erro']=MetaErrorMessageService::amigavel($codigo, $itemFila['FIL_Erro'] ?? null);
+                }
             }
         }
         unset($itemFila);
@@ -254,8 +253,7 @@ class CampanhaController extends Controller
             [
                 'titulo' => 'Detalhes da Campanha',
                 'campanha' => $campanha,
-                'fila' => $fila,
-                'resumoEntrega' => $this->campanhaModel->resumirEntregasPorCliente((int) $usuario['CLI_ID'], (int) $id)[$id] ?? []
+                'fila' => $fila
             ]
         );
     }
