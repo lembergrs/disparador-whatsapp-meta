@@ -111,7 +111,7 @@ function dataBR($data)
 
                     <div class="inner">
                         <h3><?= $campanha['CAM_TotalEnviados']; ?></h3>
-                        <p>Enviados</p>
+                        <p>Aceitas para processamento</p>
                     </div>
 
                     <div class="icon">
@@ -127,8 +127,8 @@ function dataBR($data)
                 <div class="small-box bg-danger">
 
                     <div class="inner">
-                        <h3><?= $campanha['CAM_TotalErros']; ?></h3>
-                        <p>Erros</p>
+                        <h3><?= $totalFalhasFila; ?></h3>
+                        <p>Falhas na fila</p>
                     </div>
 
                     <div class="icon">
@@ -140,6 +140,8 @@ function dataBR($data)
             </div>
 
         </div>
+
+        <p class="text-muted">Uma mensagem aceita para processamento pode falhar depois. O aceite não confirma a entrega.</p>
 
         <?php $segmentacao = json_decode($campanha['CAM_SegmentacaoJson'] ?? '{}', true); ?>
         <?php if (!empty($segmentacao)) { ?>
@@ -259,7 +261,7 @@ function dataBR($data)
                                         <div class="modal-header">
 
                                             <h4 class="modal-title">
-                                                Retorno Meta
+                                                Resposta inicial da API
                                             </h4>
 
                                             <button

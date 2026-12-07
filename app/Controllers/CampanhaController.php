@@ -237,8 +237,10 @@ class CampanhaController extends Controller
         $fila =
             $this->campanhaModel->listarFilaPorCliente($id, $usuario['CLI_ID']);
 
+        $totalFalhasFila = 0;
         foreach($fila as &$itemFila){
-            if(($itemFila['FIL_Status'] ?? '') === 'failed' || ($itemFila['FIL_Status'] ?? '') === 'erro'){
+            if(in_array($itemFila['FIL_Status'] ?? '', ['erro', 'failed'], true)){
+                $totalFalhasFila++;
                 $itemFila['erro_detalhes'] = MetaErrorMessageService::detalhes($itemFila['FIL_Retorno'] ?? null, $itemFila['FIL_Erro'] ?? null);
                 $codigo=MetaErrorMessageService::codigoDoRetorno($itemFila['FIL_Retorno'] ?? null);
                 if($codigo !== ''){
@@ -253,7 +255,8 @@ class CampanhaController extends Controller
             [
                 'titulo' => 'Detalhes da Campanha',
                 'campanha' => $campanha,
-                'fila' => $fila
+                'fila' => $fila,
+                'totalFalhasFila' => $totalFalhasFila
             ]
         );
     }
