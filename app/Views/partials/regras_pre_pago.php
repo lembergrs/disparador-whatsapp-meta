@@ -13,7 +13,5 @@
         <dd>As vagas extras são compradas por Pix em pagamento único. A solicitação de devolução de uma vaga pode ser feita em até sete dias da compra, desde que ela nunca tenha sido ocupada.</dd>
         <dt>Migração e cancelamento</dt>
         <dd>Ao migrar para um plano mensal elegível, o saldo disponível abate o valor a pagar após os demais descontos, até zerar. Na migração, o saldo vira abatimento nas mensalidades. O cancelamento bloqueia novos envios e a equipe apura o saldo após conciliar envios e cobranças em aberto.</dd>
-        <dt>Nota fiscal e integrações</dt>
-        <dd>Você pode solicitar NFS-e por pagamento. A Partner API está indisponível no Pré-Pago.</dd>
     </dl>
 </details>
