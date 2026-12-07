@@ -13,7 +13,7 @@ class WhatsAppInstitucionalService
     private $config;
     private $transport;
 
-    public function __construct(array $config = null, callable $transport = null)
+    public function __construct(?array $config = null, ?callable $transport = null)
     {
         $this->config = $config ?: [
             'phone_number_id'=>defined('WHATSAPP_INSTITUCIONAL_PHONE_NUMBER_ID') ? WHATSAPP_INSTITUCIONAL_PHONE_NUMBER_ID : '',
