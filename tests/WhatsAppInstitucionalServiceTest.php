@@ -53,4 +53,14 @@ waAssert(WhatsAppInstitucionalService::normalizarTelefone('123') === null, 'tele
 waAssert(WhatsAppInstitucionalService::normalizarTelefone('+1 212 555 0123') === '12125550123', 'telefone internacional explícito não deve receber DDI brasileiro');
 waAssert(WhatsAppInstitucionalService::template(EventoNotificacao::META_CONECTADA) === 'conexao_meta_concluida', 'template Meta conectado centralizado');
 
+$corpo = ['type' => 'BODY', 'text' => 'Olá, {{1}}!'];
+waAssert(WhatsAppInstitucionalService::templateCompativel([$corpo], 1), 'corpo posicional compatível deve ser selecionável');
+waAssert(!WhatsAppInstitucionalService::templateCompativel([$corpo], 2), 'quantidade incompatível deve ser recusada');
+waAssert(!WhatsAppInstitucionalService::templateCompativel([['type' => 'BODY', 'text' => '{{nome}}']], 1), 'variável nomeada deve ser recusada');
+waAssert(!WhatsAppInstitucionalService::templateCompativel([$corpo, ['type' => 'HEADER', 'format' => 'IMAGE']], 1), 'mídia de cabeçalho exige parâmetros não suportados');
+waAssert(!WhatsAppInstitucionalService::templateCompativel([$corpo, ['type' => 'BUTTONS', 'buttons' => [
+    ['type' => 'URL', 'url' => 'https://example.com/{{1}}'],
+]]], 1), 'botão com URL dinâmica deve ser recusado');
+waAssert(in_array(EventoNotificacao::COBRANCA_DISPONIVEL, WhatsAppInstitucionalService::eventosConfiguraveis(), true), 'evento financeiro deve aparecer no Admin sem vínculo legado');
+
 echo "WhatsAppInstitucionalServiceTest OK\n";

@@ -86,10 +86,14 @@ class WhatsAppInstitucionalService
         return strlen($digitos) > 6 ? substr($digitos, 0, 2) . str_repeat('*', max(3, strlen($digitos)-6)) . substr($digitos, -4) : '***';
     }
 
-    private static function templates(): array
+    public static function eventosConfiguraveis(): array
     {
-        $templates = self::TEMPLATES;
-        $financeiros = [
+        return array_keys(self::TEMPLATES + self::eventosFinanceiros());
+    }
+
+    private static function eventosFinanceiros(): array
+    {
+        return [
             EventoNotificacao::COBRANCA_DISPONIVEL=>['COBRANCA_DISPONIVEL',['nome','plano','valor','vencimento','link']],
             EventoNotificacao::LEMBRETE_VENCIMENTO_D3=>['LEMBRETE_VENCIMENTO_D3',['nome','plano','valor','vencimento','link']],
             EventoNotificacao::COBRANCA_VENCIDA_D1=>['COBRANCA_VENCIDA_D1',['nome','plano','valor','vencimento','dias_atraso','link']],
@@ -98,10 +102,91 @@ class WhatsAppInstitucionalService
             EventoNotificacao::SUSPENSAO_INADIMPLENCIA_D7=>['SUSPENSAO_INADIMPLENCIA_D7',['nome','plano','valor','vencimento','dias_atraso','link']],
             EventoNotificacao::PAGAMENTO_CONFIRMADO=>['PAGAMENTO_CONFIRMADO',['nome','plano','valor','contexto_pagamento']],
         ];
-        foreach($financeiros as $evento=>[$sufixo,$parametros]){
+    }
+
+    public static function parametrosEvento(string $evento): array
+    {
+        return self::TEMPLATES[$evento]['parametros'] ?? self::eventosFinanceiros()[$evento][1] ?? [];
+    }
+
+    public function consultarTemplatesAprovados(string $evento): array
+    {
+        $waba = trim((string) ($this->config['waba_id'] ?? ''));
+        $token = trim((string) ($this->config['access_token'] ?? ''));
+        if ($waba === '' || $token === '') {
+            throw new \RuntimeException('A conta institucional do WhatsApp precisa estar configurada.');
+        }
+        $versao = ltrim($this->config['api_version'] ?? 'v23.0', '/');
+        $retorno = MetaService::listarTemplatesDaWaba('https://graph.facebook.com/' . $versao, $waba, $token);
+        if (!isset($retorno['data'])) {
+            throw new \RuntimeException('Não foi possível consultar os templates da conta institucional na Meta.');
+        }
+
+        $idioma = $this->config['idioma'] ?? 'pt_BR';
+        $parametros = self::parametrosEvento($evento);
+        $aprovados = [];
+        foreach ($retorno['data'] as $template) {
+            if (($template['status'] ?? '') === 'APPROVED' && ($template['language'] ?? '') === $idioma
+                && self::templateCompativel($template['components'] ?? [], count($parametros))) {
+                $aprovados[] = ['id' => (string) $template['id'], 'nome' => (string) $template['name']];
+            }
+        }
+        return $aprovados;
+    }
+
+    public static function templateCompativel(array $componentes, int $totalParametros): bool
+    {
+        $corpo = null;
+        foreach ($componentes as $componente) {
+            $tipo = $componente['type'] ?? '';
+            if ($tipo === 'BODY' && $corpo === null) {
+                $corpo = (string) ($componente['text'] ?? '');
+                continue;
+            }
+            if ($tipo === 'FOOTER') {
+                continue;
+            }
+            // O disparo institucional envia parâmetros somente no corpo.
+            if ($tipo === 'HEADER' && ($componente['format'] ?? '') === 'TEXT'
+                && strpos((string) ($componente['text'] ?? ''), '{{') === false) {
+                continue;
+            }
+            if ($tipo === 'BUTTONS') {
+                foreach ($componente['buttons'] ?? [] as $botao) {
+                    if (!in_array($botao['type'] ?? '', ['QUICK_REPLY', 'PHONE_NUMBER', 'URL'], true)
+                        || strpos((string) ($botao['url'] ?? ''), '{{') !== false) {
+                        return false;
+                    }
+                }
+                continue;
+            }
+            return false;
+        }
+        if ($corpo === null || $corpo === '') {
+            return false;
+        }
+        preg_match_all('/{{\s*([^{}]+?)\s*}}/', $corpo, $matches);
+        $esperados = $totalParametros ? array_map('strval', range(1, $totalParametros)) : [];
+        return array_values(array_unique($matches[1])) === $esperados;
+    }
+
+    private static function templates(): array
+    {
+        $templates = self::TEMPLATES;
+        foreach(self::eventosFinanceiros() as $evento=>[$sufixo,$parametros]){
+
             $constante='WHATSAPP_TEMPLATE_FINANCEIRO_'.$sufixo;
             $nome=defined($constante)?trim((string)constant($constante)):'';
             if($nome!==''){$templates[$evento]=['nome'=>$nome,'parametros'=>$parametros];}
+        }
+        if (defined('DB_HOST')) {
+            foreach (\Models\NotificacaoConfiguracao::vinculosWhatsApp() as $evento => $nome) {
+                if ($nome === '') {
+                    unset($templates[$evento]);
+                } else {
+                    $templates[$evento] = ['nome' => $nome, 'parametros' => self::parametrosEvento($evento)];
+                }
+            }
         }
         return $templates;
     }
