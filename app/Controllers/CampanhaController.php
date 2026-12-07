@@ -79,7 +79,7 @@ class CampanhaController extends Controller
             [
                 'titulo' => 'Campanhas',
                 'campanhas' => $campanhas,
-                'falhasNaFila' => $this->campanhaModel->contarFalhasNaFilaPorCampanha($campanhas),
+                'falhasPorCampanha' => $this->campanhaModel->contarFalhasPorCampanha($campanhas, (int) $usuario['CLI_ID']),
                 'templates' => $templates,
                 'camposContato' => $camposContato,
                 'listas' => $listas,
@@ -244,21 +244,14 @@ class CampanhaController extends Controller
         $falhasFaturamentoMeta = 0;
         foreach ($fila as &$itemFila) {
             $retornoMeta = $retornosMeta[$itemFila['FIL_MessageId'] ?? ''] ?? [];
-            $statusMeta = \Services\MensagemStatusService::normalizar($retornoMeta['MSG_Status'] ?? null);
-            $codigoFalhaRegistrada = $retornoMeta['codigo_falha_registrada'] ?? null;
-            $itemFila['status_relatorio'] = $itemFila['FIL_Status'];
+            $status = Campanha::statusRelatorio($itemFila['FIL_Status'], $retornoMeta);
+            $itemFila['status_relatorio'] = $status;
 
-            if (in_array($statusMeta, ['delivered', 'read'], true)) {
+            if (in_array($status, ['delivered', 'read'], true)) {
                 $totalEntregues++;
-                $itemFila['status_relatorio'] = $statusMeta;
-                continue;
-            }
-
-            if ($statusMeta === 'failed' || $codigoFalhaRegistrada !== null
-                || in_array($itemFila['FIL_Status'], ['erro', 'failed'], true)) {
+            } elseif ($status === 'erro') {
                 $totalFalhasFila++;
-                $itemFila['status_relatorio'] = 'erro';
-                $codigo = ($retornoMeta['MSG_CodigoErro'] ?? '') ?: $codigoFalhaRegistrada;
+                $codigo = ($retornoMeta['MSG_CodigoErro'] ?? '') ?: ($retornoMeta['codigo_falha_registrada'] ?? null);
                 $itemFila['erro_detalhes'] = MetaErrorMessageService::detalhes(
                     $itemFila['FIL_Retorno'] ?? null,
                     ($retornoMeta['MSG_MensagemErro'] ?? '') ?: ($itemFila['FIL_Erro'] ?? null),
@@ -267,8 +260,6 @@ class CampanhaController extends Controller
                 if (($codigo ?: MetaErrorMessageService::codigoDoRetorno($itemFila['FIL_Retorno'] ?? null)) === '131042') {
                     $falhasFaturamentoMeta++;
                 }
-            } elseif ($itemFila['FIL_Status'] === 'enviado') {
-                $itemFila['status_relatorio'] = $statusMeta === 'sent' ? 'sent' : 'aguardando_confirmacao';
             }
         }
         unset($itemFila);

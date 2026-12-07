@@ -119,7 +119,7 @@ style="display:none;"
                     <th>Status</th>
                     <th>Contatos</th>
                     <th>Aceitas para processamento</th>
-                    <th>Falhas na fila</th>
+                    <th>Falhas</th>
                     <th>Ações</th>
 
                 </tr>
@@ -181,7 +181,7 @@ style="display:none;"
                 </td>
 
                 <td>
-                    <?= (int) ($falhasNaFila[$campanha['CAM_ID']] ?? 0); ?>
+                    <?= (int) ($falhasPorCampanha[$campanha['CAM_ID']] ?? 0); ?>
                 </td>
 
                 <td>

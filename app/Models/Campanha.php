@@ -4,6 +4,7 @@ namespace Models;
 
 use Core\Database;
 use PDO;
+use Services\MensagemStatusService;
 
 class Campanha
 {
@@ -38,24 +39,55 @@ class Campanha
         );
     }
 
-    public function contarFalhasNaFilaPorCampanha(array $campanhas): array
+    public function contarFalhasPorCampanha(array $campanhas, int $clienteId): array
     {
         $totais = [];
         $ids = array_map('intval', array_column($campanhas, 'CAM_ID'));
 
-        foreach (array_chunk($ids, 200) as $lote) {
+        foreach (array_chunk($ids, 25) as $lote) {
             $parametros = implode(', ', array_fill(0, count($lote), '?'));
             $sql = $this->db->prepare("
-                SELECT CAM_ID, COUNT(*) AS total
-                FROM fila_envio
-                WHERE CAM_ID IN ($parametros) AND FIL_Status IN ('erro', 'failed')
-                GROUP BY CAM_ID
+                SELECT f.CAM_ID, f.FIL_Status, f.FIL_MessageId
+                FROM fila_envio f
+                INNER JOIN campanhas cp ON cp.CAM_ID = f.CAM_ID
+                INNER JOIN contatos ct ON ct.CON_ID = f.CON_ID AND ct.CLI_ID = cp.CLI_ID
+                WHERE f.CAM_ID IN ($parametros)
+                  AND cp.CLI_ID = ?
+                  AND (f.FIL_MessageId IS NOT NULL OR f.FIL_Status IN ('erro', 'failed'))
             ");
-            $sql->execute($lote);
-            $totais += $sql->fetchAll(PDO::FETCH_KEY_PAIR);
+            $sql->execute(array_merge($lote, [$clienteId]));
+            $fila = $sql->fetchAll(PDO::FETCH_ASSOC);
+            $retornos = $this->consultarRetornosMetaDaFila($fila, $clienteId);
+
+            foreach ($fila as $item) {
+                $retorno = $retornos[$item['FIL_MessageId'] ?? ''] ?? [];
+                if (self::statusRelatorio($item['FIL_Status'], $retorno) === 'erro') {
+                    $campanhaId = (int) $item['CAM_ID'];
+                    $totais[$campanhaId] = ($totais[$campanhaId] ?? 0) + 1;
+                }
+            }
         }
 
         return $totais;
+    }
+
+    public static function statusRelatorio(string $statusFila, array $retorno): string
+    {
+        $statusMeta = MensagemStatusService::normalizar($retorno['MSG_Status'] ?? null);
+        if (in_array($statusMeta, ['delivered', 'read'], true)) {
+            return $statusMeta;
+        }
+
+        if ($statusMeta === 'failed' || isset($retorno['codigo_falha_registrada'])
+            || in_array($statusFila, ['erro', 'failed'], true)) {
+            return 'erro';
+        }
+
+        if ($statusFila === 'enviado') {
+            return $statusMeta === 'sent' ? 'sent' : 'aguardando_confirmacao';
+        }
+
+        return $statusFila;
     }
 
     public function salvar($dados)
