@@ -144,7 +144,7 @@ function dataBR($data)
 
                     <div class="inner">
                         <h3><?= $totalFalhasFila; ?></h3>
-                        <p>Falhas na fila</p>
+                        <p>Falhas</p>
                     </div>
 
                     <div class="icon">
