@@ -67,21 +67,38 @@ function dataBR($data)
 
         <div class="row">
 
-            <div class="col-md-4">
+            <div class="col-md-3">
 
                 <strong>Template</strong>
                 <p><?= $campanha['TMP_Nome']; ?></p>
 
             </div>
 
-            <div class="col-md-4">
+            <div class="col-md-3">
+                <strong><?= $remetenteRegistrado ? 'Conta Meta registrada nos envios' : 'Conta Meta vinculada ao template'; ?></strong>
+                <?php if (!$contasRemetentes) { ?>
+                    <p class="text-muted">Conta indisponível</p>
+                <?php } ?>
+                <?php foreach ($contasRemetentes as $contaId) {
+                    $conta = $dadosRemetentes[$contaId] ?? [];
+                    $nome = trim((string) ($conta['MTA_Nome'] ?? '')) ?: 'Conta #' . $contaId;
+                    $numero = trim((string) ($conta['MTA_NumeroTelefone'] ?? '')) ?: 'Número indisponível';
+                    ?>
+                    <p class="mb-1">
+                        <?= htmlspecialchars($nome, ENT_QUOTES, 'UTF-8'); ?><br>
+                        <span class="text-muted"><?= htmlspecialchars($numero, ENT_QUOTES, 'UTF-8'); ?></span>
+                    </p>
+                <?php } ?>
+            </div>
+
+            <div class="col-md-3">
 
                 <strong>Agendamento</strong>
                 <p><?= dataBR($campanha['CAM_DataAgendamento']); ?></p>
 
             </div>
 
-            <div class="col-md-4">
+            <div class="col-md-3">
 
                 <strong>Data de cadastro</strong>
                 <p><?= dataBR($campanha['CAM_DataCadastro']); ?></p>

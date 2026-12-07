@@ -239,6 +239,12 @@ class CampanhaController extends Controller
             $this->campanhaModel->listarFilaPorCliente($id, $usuario['CLI_ID']);
 
         $retornosMeta = $this->campanhaModel->consultarRetornosMetaDaFila($fila, (int) $usuario['CLI_ID']);
+        $contasRegistradas = array_values(array_unique(array_map('intval', array_column($retornosMeta, 'MTA_ID'))));
+        $contasRemetentes = $contasRegistradas;
+        if (!$contasRemetentes && !empty($campanha['MTA_ID'])) {
+            $contasRemetentes = [(int) $campanha['MTA_ID']];
+        }
+        $dadosRemetentes = (new MetaConta())->identificarContasPorCliente((int) $usuario['CLI_ID'], $contasRemetentes);
         $totalEntregues = 0;
         $totalFalhasFila = 0;
         $falhasFaturamentoMeta = 0;
@@ -283,6 +289,9 @@ class CampanhaController extends Controller
             [
                 'titulo' => 'Detalhes da Campanha',
                 'campanha' => $campanha,
+                'remetenteRegistrado' => (bool) $contasRegistradas,
+                'contasRemetentes' => $contasRemetentes,
+                'dadosRemetentes' => $dadosRemetentes,
                 'fila' => $fila,
                 'totalFalhasFila' => $totalFalhasFila,
                 'totalEntregues' => $totalEntregues,
