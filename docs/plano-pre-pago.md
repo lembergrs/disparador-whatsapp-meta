@@ -33,7 +33,7 @@ Cobrança Pix confirmada deve ser validada por identidade, valor e finalidade; e
 
 | Item | Valor | Campo em `planos` |
 | --- | ---: | --- |
-| Ativação única | R$ 50,00 | `PLA_AtivacaoCentavos = 5000` |
+| Ativação única | R$ 79,90 | `PLA_AtivacaoCentavos = 7990` |
 | Tentativa de envio | R$ 0,10 | `PLA_DisparoCentavos = 10` |
 | Recarga mínima | R$ 10,00 | `PLA_RecargaMinimaCentavos = 1000` |
 | Vaga adicional | R$ 25,00 | `PLA_UsuarioAdicionalCentavos = 2500` |
