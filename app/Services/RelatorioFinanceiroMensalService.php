@@ -63,15 +63,40 @@ final class RelatorioFinanceiroMensalService
     {
         $quantidade = 0;
         $total = 0;
+        $extras = 0;
         foreach ($clientes as $pagamentos) {
             $quantidade += count($pagamentos);
             $total += array_sum(array_column($pagamentos, 'valor_centavos'));
+            $extras += self::composicao($pagamentos)['extras'];
         }
         return [
             'clientes' => $clientes,
             'quantidade_clientes' => count($clientes),
             'quantidade_pagamentos' => $quantidade,
             'valor_centavos' => $total,
+            'extras_centavos' => $extras,
+        ];
+    }
+
+    public static function composicao(array $pagamentos): array
+    {
+        $base = 0;
+        $baseCompleta = true;
+        $extras = 0;
+        $abatimentos = 0;
+        foreach ($pagamentos as $pagamento) {
+            $valorBase = $pagamento['COB_ValorBaseCentavos'] ?? null;
+            $baseCompleta = $baseCompleta && $valorBase !== null;
+            $base += (int) $valorBase;
+            $extras += (int) ($pagamento['COB_AdicionaisCentavos'] ?? 0);
+            $abatimentos += (int) ($pagamento['COB_DescontoInicialCentavos'] ?? 0)
+                + (int) ($pagamento['COB_DescontoIndicacaoCentavos'] ?? 0)
+                + (int) ($pagamento['COB_CreditoPrePagoCentavos'] ?? 0);
+        }
+        return [
+            'base' => $baseCompleta ? $base : null,
+            'extras' => $extras,
+            'abatimentos' => $abatimentos,
         ];
     }
 }

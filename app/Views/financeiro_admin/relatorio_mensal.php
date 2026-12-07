@@ -43,7 +43,7 @@ $blocos = [
                 <a class="btn btn-outline-secondary mb-2" href="<?= $esc($rota . '&mes=' . $mesSeguinte->format('Y-m')); ?>">Mês seguinte</a>
             <?php } ?>
         </form>
-        <p class="small text-muted mb-0">Os totais usam a data de pagamento registrada no sistema e incluem somente recebimentos com valor positivo.</p>
+        <p class="small text-muted mb-0">Os totais usam a data de pagamento registrada no sistema e incluem somente recebimentos com valor positivo. Base, adicionais e abatimentos refletem a composição registrada na cobrança.</p>
     </div>
 </div>
 
@@ -61,7 +61,8 @@ $blocos = [
                 <strong>Subtotal de <?= $esc($bloco['periodo']); ?></strong>
                 · <?= (int) $grupo['quantidade_clientes']; ?> cliente(s)
                 · <?= (int) $grupo['quantidade_pagamentos']; ?> pagamento(s)
-                · <?= $moeda($grupo['valor_centavos']); ?>
+                · <?= $moeda($grupo['valor_centavos']); ?> recebidos
+                · <?= $moeda($grupo['extras_centavos']); ?> em adicionais nas cobranças
             </p>
             <?php if (!$grupo['clientes']) { ?>
                 <p class="text-muted mb-0"><?= $esc($bloco['vazio']); ?></p>
@@ -75,6 +76,9 @@ $blocos = [
                                 <th scope="col"><?= $novos ? 'Primeiro pagamento' : ($recorrentes ? 'Pagamento' : 'Último pagamento no mês anterior'); ?></th>
                                 <th scope="col"><?= $recorrentes ? 'Plano pago' : 'Planos pagos'; ?></th>
                                 <?php if (!$recorrentes) { ?><th scope="col" class="text-right">Pagamentos</th><?php } ?>
+                                <th scope="col" class="text-right">Base do plano</th>
+                                <th scope="col" class="text-right">Adicionais cobrados</th>
+                                <th scope="col" class="text-right">Abatimentos</th>
                                 <th scope="col" class="text-right"><?= $recorrentes ? 'Valor recebido' : 'Total recebido'; ?></th>
                             </tr>
                         </thead>
@@ -83,6 +87,7 @@ $blocos = [
                                 $linhas = $recorrentes ? $pagamentos : [$novos ? $pagamentos[0] : $pagamentos[count($pagamentos) - 1]];
                                 foreach ($linhas as $pagamento) {
                                     $planos = $recorrentes ? [$pagamento] : $pagamentos;
+                                    $composicao = \Services\RelatorioFinanceiroMensalService::composicao($planos);
                                     $nomesPlanos = array_unique(array_map(static function (array $item): string {
                                         return $item['PLA_Nome'] ?? (!empty($item['PLA_ID']) ? 'Plano #' . $item['PLA_ID'] : 'Sem plano vinculado');
                                     }, $planos));
@@ -93,6 +98,9 @@ $blocos = [
                                         <td><?= $esc($data($pagamento['COB_DataPagamento'])); ?></td>
                                         <td><?= $esc(implode(', ', $nomesPlanos)); ?></td>
                                         <?php if (!$recorrentes) { ?><td class="text-right"><?= count($pagamentos); ?></td><?php } ?>
+                                        <td class="text-right"><?= $composicao['base'] === null ? '—' : $moeda($composicao['base']); ?></td>
+                                        <td class="text-right"><?= $moeda($composicao['extras']); ?></td>
+                                        <td class="text-right"><?= $moeda($composicao['abatimentos']); ?></td>
                                         <td class="text-right"><?= $moeda($recorrentes ? $pagamento['valor_centavos'] : array_sum(array_column($pagamentos, 'valor_centavos'))); ?></td>
                                     </tr>
                             <?php
