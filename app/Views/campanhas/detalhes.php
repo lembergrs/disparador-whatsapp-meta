@@ -170,6 +170,11 @@ function dataBR($data)
         <?php if (!empty($segmentacao)) { ?>
             <div class="alert alert-light border">
                 <strong>Público selecionado:</strong>
+                <?php if (!empty($segmentacao['campanha_origem_id'])) { ?>
+                    Falhas confirmadas da <a href="<?= BASE_URL; ?>/index.php?url=campanha/detalhes&amp;id=<?= (int) $segmentacao['campanha_origem_id']; ?>">
+                        campanha #<?= (int) $segmentacao['campanha_origem_id']; ?>
+                    </a>
+                <?php } ?>
                 <?php if (!empty($segmentacao['lista_nome'])) { ?>
                     <span>Lista: <?= htmlspecialchars($segmentacao['lista_nome'], ENT_QUOTES, 'UTF-8'); ?></span>
                 <?php } ?>
@@ -361,6 +366,38 @@ data-target="#modalReagendar"
 
 </button>
 
+<?php } ?>
+
+<?php if ($reenvio !== null) { ?>
+    <button type="button" class="btn btn-primary" data-toggle="modal" data-target="#modalReenviarFalhas">
+        Reenviar somente falhas
+    </button>
+    <div class="modal fade" id="modalReenviarFalhas" tabindex="-1" aria-labelledby="tituloReenviarFalhas" aria-hidden="true">
+        <div class="modal-dialog">
+            <form class="modal-content" method="post" action="<?= BASE_URL; ?>/index.php?url=campanha/reenviarFalhas">
+                <?= \Core\Csrf::input(); ?>
+                <input type="hidden" name="id" value="<?= (int) $campanha['CAM_ID']; ?>">
+                <input type="hidden" name="token" value="<?= htmlspecialchars($reenvio['token'], ENT_QUOTES, 'UTF-8'); ?>">
+                <div class="modal-header">
+                    <h4 class="modal-title" id="tituloReenviarFalhas">Reenviar somente falhas</h4>
+                    <button type="button" class="close" data-dismiss="modal" aria-label="Fechar"><span aria-hidden="true">&times;</span></button>
+                </div>
+                <div class="modal-body">
+                    <p>Uma nova campanha será criada para <strong><?= $reenvio['total']; ?> destinatários elegíveis</strong>, com o mesmo template e número de envio.</p>
+                    <?php if ($falhasFaturamentoMeta > 0) { ?>
+                        <p class="alert alert-warning">Regularize o faturamento na Meta e confirme a entrega de um envio de teste antes de agendar o reenvio.</p>
+                    <?php } ?>
+                    <label for="dataReenviarFalhas">Data e horário de envio</label>
+                    <input type="datetime-local" id="dataReenviarFalhas" name="data_agendamento" class="form-control">
+                    <small class="form-text text-muted">Deixe em branco para enviar assim que possível.</small>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" data-dismiss="modal">Voltar</button>
+                    <button type="submit" class="btn btn-primary">Criar campanha de reenvio</button>
+                </div>
+            </form>
+        </div>
+    </div>
 <?php } ?>
 
 <div
