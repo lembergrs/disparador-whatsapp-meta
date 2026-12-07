@@ -253,6 +253,36 @@ class Cobranca
         return $sql->execute([':id'=>(int) $id, ':payload'=>$payload]);
     }
 
+    public function listarPagamentosDoPeriodo(string $inicio, string $fim): array
+    {
+        $sql = $this->db->prepare("
+            SELECT c.COB_ID, c.CLI_ID, c.PLA_ID, c.COB_DataPagamento, c.COB_Valor, c.COB_ProviderPayload,
+                   cli.CLI_Nome, cli.CLI_DataCadastro, p.PLA_Nome
+            FROM cobrancas c
+            INNER JOIN clientes cli ON cli.CLI_ID = c.CLI_ID
+            LEFT JOIN planos p ON p.PLA_ID = c.PLA_ID
+            WHERE c.COB_Status = 'pago' AND c.COB_DataPagamento >= ? AND c.COB_DataPagamento < ?
+            ORDER BY c.COB_DataPagamento, c.COB_ID
+        ");
+        $sql->execute([$inicio, $fim]);
+        return $sql->fetchAll(PDO::FETCH_ASSOC);
+    }
+
+    public function listarPagamentosAnterioresDosClientes(array $clientes, string $antesDe): array
+    {
+        if (!$clientes) {
+            return [];
+        }
+        $parametros = implode(', ', array_fill(0, count($clientes), '?'));
+        $sql = $this->db->prepare("
+            SELECT CLI_ID, COB_Valor, COB_ProviderPayload
+            FROM cobrancas
+            WHERE CLI_ID IN ($parametros) AND COB_Status = 'pago' AND COB_DataPagamento < ?
+        ");
+        $sql->execute(array_merge($clientes, [$antesDe]));
+        return $sql->fetchAll(PDO::FETCH_ASSOC);
+    }
+
     public function listar()
     {
         $sql = $this->db->query("

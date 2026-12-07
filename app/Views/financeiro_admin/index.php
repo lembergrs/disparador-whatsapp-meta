@@ -32,6 +32,9 @@ if(!function_exists('nomeCorPlanoAdmin')){
 }
 
 ?>
+<a class="btn btn-primary mb-3 mr-2" href="<?= BASE_URL; ?>/index.php?url=financeiroAdmin/relatorioMensal">
+    Relatório mensal de pagamentos
+</a>
 <a class="btn btn-outline-secondary mb-3" href="<?= BASE_URL; ?>/index.php?url=financeiroAdmin/cancelamentoPrePago">
     Cancelamentos pré-pagos
 </a>

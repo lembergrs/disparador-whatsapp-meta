@@ -44,6 +44,25 @@ class FinanceiroAdminController extends Controller
         );
     }
 
+    public function relatorioMensal()
+    {
+        Auth::admin();
+
+        $mesAtual = new \DateTimeImmutable('first day of this month midnight');
+        $selecionado = $_GET['mes'] ?? '';
+        $mes = is_string($selecionado) ? \DateTimeImmutable::createFromFormat('!Y-m', $selecionado) : false;
+        if (!$mes || $mes->format('Y-m') !== $selecionado || $mes > $mesAtual) {
+            $mes = $mesAtual;
+        }
+
+        $this->view('financeiro_admin/relatorio_mensal', [
+            'titulo' => 'Relatório mensal de pagamentos',
+            'mes' => $mes,
+            'mesAtual' => $mesAtual,
+            'relatorio' => (new \Services\RelatorioFinanceiroMensalService(new Cobranca()))->gerar($mes),
+        ]);
+    }
+
     public function cancelamentoPrePago()
     {
         Auth::admin();
