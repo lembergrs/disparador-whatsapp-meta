@@ -9,7 +9,9 @@ $lock = fopen($lockPath, 'c+');
 if(!$lock || !flock($lock, LOCK_EX | LOCK_NB)){ fwrite(STDERR, "Rotina já está em execução.\n"); exit(0); }
 
 try{
-    $resumo = (new Services\NotificacaoOnboardingProcessor())->executar(100);
+    $processador = new Services\NotificacaoOnboardingProcessor();
+    $resumo = $processador->executar(100);
+    $resumo['trial_3_dias'] = $processador->executarAvisoTrialTresDias(100);
     echo json_encode($resumo, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) . PHP_EOL;
     $exitCode = 0;
 }catch(Throwable $e){

@@ -129,6 +129,65 @@ class NotificacaoController extends Controller
         $this->json(['ok'=>true, 'message'=>'Modelo padrão restaurado com sucesso.']);
     }
 
+    public function templatesWhatsApp()
+    {
+        $evento = (string) ($_GET['evento'] ?? '');
+        if (!in_array($evento, WhatsAppInstitucionalService::eventosConfiguraveis(), true)) {
+            $this->json(['ok' => false, 'message' => 'Evento indisponível para WhatsApp.'], 422);
+        }
+
+        $dados = [
+            'evento' => NotificacaoFormatador::evento($evento),
+            'atual' => WhatsAppInstitucionalService::template($evento),
+            'parametros' => WhatsAppInstitucionalService::parametrosEvento($evento),
+        ];
+        try {
+            $dados['templates'] = (new WhatsAppInstitucionalService())->consultarTemplatesAprovados($evento);
+        } catch (\RuntimeException $e) {
+            $dados['templates'] = [];
+            $dados['aviso'] = $e->getMessage();
+        }
+        $this->json(['ok' => true] + $dados);
+    }
+
+    public function salvarTemplateWhatsApp()
+    {
+        Csrf::exigirPost();
+        $evento = (string) ($_POST['evento'] ?? '');
+        $templateId = $_POST['template_id'] ?? null;
+        if (!in_array($evento, WhatsAppInstitucionalService::eventosConfiguraveis(), true) || !is_string($templateId)) {
+            $this->json(['ok' => false, 'message' => 'Evento ou template inválido.'], 422);
+        }
+
+        $nome = '';
+        if ($templateId !== '') {
+            try {
+                $templates = (new WhatsAppInstitucionalService())->consultarTemplatesAprovados($evento);
+            } catch (\RuntimeException $e) {
+                $this->json(['ok' => false, 'message' => $e->getMessage()], 503);
+            }
+            foreach ($templates as $template) {
+                if ($template['id'] === $templateId) {
+                    $nome = $template['nome'];
+                    break;
+                }
+            }
+            if ($nome === '') {
+                $this->json(['ok' => false, 'message' => 'Escolha um template aprovado e compatível da conta institucional.'], 422);
+            }
+        }
+
+        $configPadrao = require __DIR__ . '/../../config/notificacoes.php';
+        $ativoPadrao = in_array(CanalNotificacao::WHATSAPP, $configPadrao['eventos'][$evento] ?? [], true);
+        try {
+            $this->configuracoes->salvarVinculoWhatsApp($evento, $nome, $ativoPadrao);
+        } catch (\PDOException $e) {
+            error_log('[notificacoes] Falha ao salvar vínculo do WhatsApp: ' . $e->getCode());
+            $this->json(['ok' => false, 'message' => 'Não foi possível salvar o vínculo. Confira a atualização do banco.'], 503);
+        }
+        $this->json(['ok' => true]);
+    }
+
     public function salvarConfiguracao()
     {
         Csrf::exigirPost();

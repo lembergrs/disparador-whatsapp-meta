@@ -731,7 +731,12 @@ class MetaService
 
     public function buscarTemplates()
     {
-        $base = rtrim($this->conta['MTA_UrlBase'], '/') . '/' . $this->conta['MTA_WabaId'] . '/message_templates';
+        return self::listarTemplatesDaWaba($this->conta['MTA_UrlBase'], $this->conta['MTA_WabaId'], $this->conta['MTA_Token']);
+    }
+
+    public static function listarTemplatesDaWaba(string $urlBase, string $wabaId, string $token): array
+    {
+        $base = rtrim($urlBase, '/') . '/' . rawurlencode($wabaId) . '/message_templates';
         $dados = [];
         $cursor = null;
         $vistos = [];
@@ -743,7 +748,7 @@ class MetaService
                 CURLOPT_RETURNTRANSFER => true,
                 CURLOPT_CONNECTTIMEOUT => 10,
                 CURLOPT_TIMEOUT => 30,
-                CURLOPT_HTTPHEADER => ['Authorization: Bearer ' . $this->conta['MTA_Token']]
+                CURLOPT_HTTPHEADER => ['Authorization: Bearer ' . $token]
             ]);
             $response = curl_exec($curl);
             $http = curl_getinfo($curl, CURLINFO_HTTP_CODE);

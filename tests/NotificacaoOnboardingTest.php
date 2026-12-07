@@ -32,4 +32,30 @@ $central = new CentralFake(); $resumo = (new NotificacaoOnboardingProcessor(new 
 onboardingAssert($resumo === ['avaliados'=>3,'enviados'=>1,'ignorados'=>1,'falhas'=>1], 'lote deve continuar após falha e revalidar conexão');
 onboardingAssert($central->ids === [1,2], 'cliente conectado durante processamento não deve ser enviado');
 
+$candidatosTrial = new class {
+    public function listarTrialTresDias($ultimo, $limite, $id = null)
+    {
+        if ($id !== null) {
+            return $id === 1 ? [['CLI_ID'=>1]] : [];
+        }
+        return $ultimo ? [] : [['CLI_ID'=>1], ['CLI_ID'=>2]];
+    }
+};
+$centralTrial = new class {
+    public $canais = [];
+    public $envios = [];
+    public function canaisAtivos($evento) { return $this->canais; }
+    public function dispararCanal($evento, $canal, $cliente)
+    {
+        $this->envios[] = [$evento, $canal, $cliente['CLI_ID']];
+        return ['resultados'=>[$canal=>['sucesso'=>true]]];
+    }
+};
+$processorTrial = new NotificacaoOnboardingProcessor($candidatosTrial, $centralTrial);
+onboardingAssert($processorTrial->executarAvisoTrialTresDias()['avaliados'] === 0, 'canal desligado não deve iniciar o processamento');
+$centralTrial->canais = [CanalNotificacao::EMAIL, CanalNotificacao::WHATSAPP];
+$resumoTrial = $processorTrial->executarAvisoTrialTresDias();
+onboardingAssert($resumoTrial === ['avaliados'=>2,'enviados'=>1,'ignorados'=>1,'falhas'=>0], 'aviso de trial revalida elegibilidade');
+onboardingAssert($centralTrial->envios === [[\Services\EventoNotificacao::TRIAL_3_DIAS, CanalNotificacao::WHATSAPP, 1]], 'aviso deve enviar somente WhatsApp para cliente elegível');
+
 echo "NotificacaoOnboardingTest OK\n";

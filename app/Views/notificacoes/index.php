@@ -57,13 +57,21 @@
                                     <?php if(!empty($cfg['implementado']) && in_array($canal, [CanalNotificacao::EMAIL, CanalNotificacao::WHATSAPP], true)){ ?>
                                         <label class="mb-0"><input type="checkbox" name="<?= htmlspecialchars($canal); ?>[]" value="<?= htmlspecialchars($linha['evento']); ?>" <?= !empty($cfg['ativo']) ? 'checked' : ''; ?>> Ativo</label>
                                     <?php }else{ ?>
-                                        <span class="badge badge-secondary">Em breve</span>
+                                        <span class="badge badge-secondary"><?=
+                                            $canal === CanalNotificacao::WHATSAPP
+                                            && in_array($linha['evento'], WhatsAppInstitucionalService::eventosConfiguraveis(), true)
+                                                ? 'Sem template vinculado' : 'Em breve'; ?></span>
                                     <?php } ?>
                                 </td>
                             <?php } ?>
                             <td><code><?= htmlspecialchars(WhatsAppInstitucionalService::template($linha['evento']) ?: '-'); ?></code></td>
                             <td><span class="badge badge-<?= !empty($modelosPersonalizados[$linha['evento']]) ? 'info' : 'light'; ?>"><?= !empty($modelosPersonalizados[$linha['evento']]) ? 'Personalizado' : 'Modelo padrão'; ?></span></td>
-                            <td><button type="button" class="btn btn-sm btn-outline-primary js-editar-modelo" data-evento="<?= htmlspecialchars($linha['evento']); ?>" data-canal="email" title="Editar modelo da notificação"><i class="fas fa-edit"></i> Editar</button></td>
+                            <td><button type="button" class="btn btn-sm btn-outline-primary js-editar-modelo" data-evento="<?= htmlspecialchars($linha['evento']); ?>" data-canal="email" title="Editar modelo de e-mail"><i class="fas fa-edit"></i> Editar e-mail</button>
+                                <?php if (in_array($linha['evento'], WhatsAppInstitucionalService::eventosConfiguraveis(), true)) { ?>
+                                    <button type="button" class="btn btn-sm btn-outline-success js-configurar-whatsapp"
+                                            data-evento="<?= htmlspecialchars($linha['evento'], ENT_QUOTES, 'UTF-8'); ?>">Configurar WhatsApp</button>
+                                <?php } ?>
+                            </td>
                         </tr>
                         <?php } ?>
                     </tbody>
@@ -103,6 +111,30 @@
     </div></div>
 </div>
 
+<div class="modal fade" id="modalTemplateWhatsApp" tabindex="-1" aria-labelledby="tituloTemplateWhatsApp" aria-hidden="true">
+    <div class="modal-dialog">
+        <form class="modal-content" id="formTemplateWhatsApp">
+            <div class="modal-header">
+                <h5 class="modal-title" id="tituloTemplateWhatsApp">Configurar WhatsApp</h5>
+                <button type="button" class="close" data-dismiss="modal" aria-label="Fechar"><span aria-hidden="true">&times;</span></button>
+            </div>
+            <div class="modal-body">
+                <p id="eventoTemplateWhatsApp" class="font-weight-bold"></p>
+                <p>Template atual <strong id="atualTemplateWhatsApp"></strong></p>
+                <label for="seletorTemplateWhatsApp">Template aprovado</label>
+                <select id="seletorTemplateWhatsApp" class="form-control" required></select>
+                <p id="parametrosTemplateWhatsApp" class="small text-muted mt-2"></p>
+                <p id="avisoTemplateWhatsApp" class="text-danger mb-0" role="status"></p>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-outline-danger mr-auto" id="desvincularTemplateWhatsApp">Desvincular</button>
+                <button type="button" class="btn btn-secondary" data-dismiss="modal">Fechar</button>
+                <button type="submit" class="btn btn-success" id="salvarTemplateWhatsApp">Vincular</button>
+            </div>
+        </form>
+    </div>
+</div>
+
 <script>
 $(function(){
     const tabela = $('#tabelaNotificacoes').DataTable({
@@ -124,6 +156,58 @@ $(function(){
                 $('#tabelaNotificacoes tbody').html('<tr><td colspan="10" class="text-center text-muted">Nenhuma notificação foi registrada até o momento. As notificações aparecerão aqui após eventos como cadastro de clientes, conexão da conta Meta, avisos de trial e pagamentos.</td></tr>');
             }
         }
+    });
+
+    const modalWhatsApp = $('#modalTemplateWhatsApp');
+    const seletorWhatsApp = $('#seletorTemplateWhatsApp');
+    const avisoWhatsApp = $('#avisoTemplateWhatsApp');
+    const vincularWhatsApp = $('#salvarTemplateWhatsApp');
+    const desvincularWhatsApp = $('#desvincularTemplateWhatsApp');
+    let consultaWhatsApp;
+
+    $('.js-configurar-whatsapp').on('click', function(){
+        if (consultaWhatsApp) consultaWhatsApp.abort();
+        const evento = $(this).data('evento');
+        modalWhatsApp.data('evento', evento).modal('show');
+        $('#eventoTemplateWhatsApp, #atualTemplateWhatsApp, #parametrosTemplateWhatsApp').text('');
+        seletorWhatsApp.empty().prop('disabled', true);
+        vincularWhatsApp.add(desvincularWhatsApp).prop('disabled', true);
+        avisoWhatsApp.text('Consultando a conta institucional na Meta…');
+        consultaWhatsApp = $.get(BASE_URL + '/index.php?url=notificacao/templatesWhatsApp', {evento}, function(resp){
+            $('#eventoTemplateWhatsApp').text(resp.evento);
+            $('#atualTemplateWhatsApp').text(resp.atual || 'Sem template vinculado');
+            $('#parametrosTemplateWhatsApp').text('Variáveis do corpo, em ordem: ' + resp.parametros.join(', ') + '.');
+            seletorWhatsApp.append(new Option('Selecione um template', ''));
+            resp.templates.forEach(function(template){
+                seletorWhatsApp.append(new Option(template.nome, template.id, false, template.nome === resp.atual));
+            });
+            avisoWhatsApp.text(resp.aviso || (resp.templates.length ? '' : 'Nenhum template aprovado e compatível foi encontrado.'));
+            seletorWhatsApp.add(vincularWhatsApp).prop('disabled', !resp.templates.length);
+            desvincularWhatsApp.prop('disabled', !resp.atual);
+        }, 'json').fail(function(xhr, status){
+            if (status !== 'abort') avisoWhatsApp.text(xhr.responseJSON?.message || 'Não foi possível consultar os templates.');
+        });
+    });
+
+    function atualizarVinculoWhatsApp(templateId){
+        vincularWhatsApp.add(desvincularWhatsApp).prop('disabled', true);
+        $.post(BASE_URL + '/index.php?url=notificacao/salvarTemplateWhatsApp', {
+            evento: modalWhatsApp.data('evento'), template_id: templateId, csrf_token: CSRF_TOKEN
+        }, function(){
+            window.location.reload();
+        }, 'json').fail(function(xhr){
+            avisoWhatsApp.text(xhr.responseJSON?.message || 'Não foi possível atualizar o vínculo.');
+            vincularWhatsApp.prop('disabled', seletorWhatsApp.prop('disabled'));
+            desvincularWhatsApp.prop('disabled', $('#atualTemplateWhatsApp').text() === 'Sem template vinculado');
+        });
+    }
+
+    $('#formTemplateWhatsApp').on('submit', function(event){
+        event.preventDefault();
+        if (seletorWhatsApp.val()) atualizarVinculoWhatsApp(seletorWhatsApp.val());
+    });
+    desvincularWhatsApp.on('click', function(){
+        if (confirm('Desvincular o template e desativar o WhatsApp para este evento?')) atualizarVinculoWhatsApp('');
     });
 
     $('#btnFiltrar').on('click', function(){ tabela.ajax.reload(); });

@@ -21,7 +21,7 @@
 19. Cadastrar outro cliente de teste.
 20. Confirmar que o evento não chamou `EmailService`.
 21. Reativar o canal.
-22. Confirmar que WhatsApp é configurável somente nos três eventos suportados e que Interno, Push e SMS permanecem como **Em breve**.
+22. Confirmar que WhatsApp é configurável nos eventos de onboarding e financeiros suportados e que Interno, Push e SMS permanecem como **Em breve**.
 23. Confirmar que cliente comum não acessa o módulo, detalhes, reenvio ou configuração.
 
 ## WhatsApp institucional de onboarding
@@ -31,10 +31,12 @@ A Central usa a mesma persistência, configuração por evento, histórico e est
 | Evento | Template | Parâmetros confirmados |
 |---|---|---|
 | Boas-vindas | `boas_vindas_cadastro` | `{{1}}`: nome do cliente |
-| Cadastro pendente de conexão | `cadastro_pendente_conexao` | Nenhum parâmetro documentado no repositório |
-| Conta Meta conectada | `conexao_meta_concluida` | Nenhum parâmetro documentado; aguardando aprovação |
+| Cadastro pendente de conexão | `cadastro_pendente_conexao` | `{{1}}`: nome do cliente |
+| Conta Meta conectada | `conexao_meta_concluida` | `{{1}}`: nome do cliente |
 
-As associações ficam em `WhatsAppInstitucionalService::TEMPLATES` e aparecem somente para leitura no painel. Antes de homologar os dois templates sem parâmetros documentados, confirme no WhatsApp Manager que eles realmente não possuem variáveis. Se houver variáveis, ajuste apenas o mapa centralizado e os testes.
+Em **Notificações → Configuração de canais → Configurar WhatsApp**, o administrador pode vincular um template aprovado da conta institucional ou desvincular o modelo atual. A lista considera o idioma institucional e a quantidade de parâmetros do evento. A aprovação é revalidada ao salvar. A desvinculação desliga o WhatsApp para aquele evento. Para reativar, vincule um template e marque o canal.
+
+A migration `20261207_add_vinculo_template_whatsapp_notificacoes.sql` acrescenta o vínculo opcional. Os vínculos legados e os estados de ativação permanecem vigentes até uma alteração explícita pelo administrador. A consulta de templates usa o token institucional e não é necessária para o fluxo de envio existente.
 
 ### Configuração
 
@@ -80,3 +82,10 @@ O comando usa lock, lotes de 100 e revalida antes da reserva se o cliente segue 
 5. Prepare clientes com 23h59 e 24h e conecte um antes do comando para validar a rechecagem.
 6. Conclua Embedded Signup pelo backend e confira o evento após persistência.
 7. No detalhe, confira template, telefone mascarado, tentativas, message ID ou erro sanitizado.
+
+
+## Aviso de trial pelo WhatsApp
+
+Em **Trial termina em 3 dias → Configurar WhatsApp**, selecione o template aprovado `3_dias_para_o_fim_do_trial` da conta institucional. O corpo usa `{{1}}` para o nome do cliente. Marque WhatsApp como ativo e salve a configuração de canais.
+
+A rotina `processar_notificacoes_onboarding.php` inclui esse aviso no mesmo agendamento. Ela considera o quarto dia completo desde o início do trial, clientes que ainda estão em avaliação e o limite de mensagens. O registro de notificação impede duplicidade. O novo disparo é exclusivo do WhatsApp. Faça a homologação em ambiente isolado com cliente e telefone de teste antes de ativar o canal em produção.

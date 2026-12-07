@@ -12,6 +12,40 @@ class NotificacaoConfiguracao
 
     public function __construct($db = null){ $this->db = $db ?: Database::getInstance(); }
 
+    public static function vinculosWhatsApp(): array
+    {
+        static $vinculos = null;
+        if ($vinculos !== null) {
+            return $vinculos;
+        }
+        try {
+            $sql = Database::getInstance()->query("
+                SELECT NOC_Evento, NOC_TemplateWhatsApp
+                FROM notificacoes_configuracoes
+                WHERE NOC_Canal = 'whatsapp' AND NOC_TemplateWhatsApp IS NOT NULL
+            ");
+            return $vinculos = $sql->fetchAll(\PDO::FETCH_KEY_PAIR);
+        } catch (\PDOException $e) {
+            if (!in_array((string) $e->getCode(), ['42S02', '42S22'], true)) {
+                throw $e;
+            }
+            return $vinculos = [];
+        }
+    }
+
+    public function salvarVinculoWhatsApp(string $evento, string $template, bool $ativoPadrao): void
+    {
+        // NULL mantém a configuração legada; string vazia registra a desvinculação.
+        $sql = $this->db->prepare("
+            INSERT INTO notificacoes_configuracoes (NOC_Evento, NOC_Canal, NOC_Ativo, NOC_TemplateWhatsApp)
+            VALUES (?, 'whatsapp', ?, ?)
+            ON DUPLICATE KEY UPDATE NOC_TemplateWhatsApp = VALUES(NOC_TemplateWhatsApp),
+                NOC_Ativo = IF(VALUES(NOC_TemplateWhatsApp) = '', 'N', NOC_Ativo),
+                NOC_AtualizadoEm = NOW()
+        ");
+        $sql->execute([$evento, $template !== '' && $ativoPadrao ? 'S' : 'N', $template]);
+    }
+
     public function canaisEfetivos(array $configPadrao)
     {
         $eventos = EventoNotificacao::todos();
