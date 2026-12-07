@@ -898,6 +898,9 @@ class FinanceiroWorkflowService
                 && $cobranca['COB_Status'] === 'pago') {
                 return ['sucesso' => true, 'status' => 'pago', 'mensagem' => 'Mensalidade quitada com créditos pré-pagos.'];
             }
+            if (($cobranca['COB_Status'] ?? '') === 'pago') {
+                return ['sucesso' => true, 'status' => 'pago', 'mensagem' => 'Cobrança já paga.'];
+            }
             $referencia = $this->referenciaExternaAtual($cobranca);
             if(($cobranca['COB_Status'] ?? '') === 'cancelado'){
                 $reprocessamento = $this->prepararCobrancaCanceladaParaRetry($cobranca, $referencia);
@@ -969,11 +972,27 @@ class FinanceiroWorkflowService
             }
             $reconciliada = (bool) $pagamento;
             if(!$pagamento){
+                if ($this->cobrancas instanceof Cobranca && ($cobranca['COB_Tipo'] ?? '') === 'mensalidade') {
+                    $mes = new \DateTimeImmutable('first day of this month midnight');
+                    $this->transacao->executar(fn () => $this->cobrancas->registrarExcedenteDoMesAnterior(
+                        $cobrancaId, $mes->format('Y-m-d'), $mes->modify('+1 month')->format('Y-m-d'),
+                        $mes->modify('-1 month')->format('Ym')
+                    ));
+                    $cobranca = $this->cobrancas->buscar($cobrancaId);
+                    if (!$cobranca || !in_array($cobranca['COB_Status'], ['pendente', 'vencido'], true)) {
+                        return ['sucesso' => false, 'mensagem' => 'A cobrança deixou de estar em aberto.'];
+                    }
+                }
                 $this->persistirVencimentoEfetivo($cobrancaId, $vencimentoRecuperacao);
                 $cobranca['COB_DataVencimentoEfetivo'] = $vencimentoRecuperacao;
                 $cobranca['descricao'] = ($cobranca['COB_Origem'] ?? '') === 'partner_api'
                     ? (string) ($plano['PLA_Nome'] ?? 'Partner API')
                     : 'Mensalidade ' . ($plano['PLA_Nome'] ?? 'Disparador.net');
+                if (!empty($cobranca['COB_CompetenciaExcedente'])) {
+                    $competencia = \DateTimeImmutable::createFromFormat('!Ym', $cobranca['COB_CompetenciaExcedente']);
+                    $cobranca['descricao'] .= "\nExcedente de mensagens de " . $competencia->format('m/Y')
+                        . ': R$ ' . number_format(((int) $cobranca['COB_AdicionaisCentavos']) / 100, 2, ',', '.');
+                }
                 $resposta = $this->asaas->criarCobranca($cliente, $cobranca, $referencia);
                 if(empty($resposta['sucesso']) || empty($resposta['response']['id'])){
                     $this->registrarFalhaGateway($cobrancaId, 'erro_cobranca', $resposta, $referencia, $customerId);
