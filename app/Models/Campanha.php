@@ -233,6 +233,41 @@ class Campanha
         return $sql->fetchAll(PDO::FETCH_ASSOC);
     }
     
+    public function consultarRetornosMetaDaFila(array $fila, int $clienteId): array
+    {
+        $ids = array_unique(array_filter(array_column($fila, 'FIL_MessageId')));
+        $retornos = [];
+
+        foreach (array_chunk($ids, 200) as $lote) {
+            $parametros = implode(', ', array_fill(0, count($lote), '?'));
+
+            $mensagens = $this->db->prepare("
+                SELECT msg.MSG_MetaMessageId, msg.MSG_Status, msg.MSG_CodigoErro, msg.MSG_MensagemErro
+                FROM conversa_mensagens msg
+                INNER JOIN conversas cv ON cv.CVS_ID = msg.CVS_ID
+                WHERE msg.MSG_MetaMessageId IN ($parametros)
+                  AND cv.CLI_ID = ? AND msg.MSG_Direcao = 'enviada'
+                ORDER BY msg.MSG_ID ASC
+            ");
+            $mensagens->execute(array_merge($lote, [$clienteId]));
+            foreach ($mensagens->fetchAll(PDO::FETCH_ASSOC) as $mensagem) {
+                $retornos[$mensagem['MSG_MetaMessageId']] ??= $mensagem;
+            }
+
+            $falhas = $this->db->prepare("
+                SELECT CFM_MessageId, CFM_Codigo
+                FROM consumo_falhas_meta
+                WHERE CFM_MessageId IN ($parametros)
+            ");
+            $falhas->execute($lote);
+            foreach ($falhas->fetchAll(PDO::FETCH_ASSOC) as $falha) {
+                $retornos[$falha['CFM_MessageId']]['codigo_falha_registrada'] = $falha['CFM_Codigo'];
+            }
+        }
+
+        return $retornos;
+    }
+
     public function cancelarAbertasPorCliente(int $clienteId): void
     {
         $stmt = $this->db->prepare("UPDATE campanhas SET CAM_Status = 'cancelada'

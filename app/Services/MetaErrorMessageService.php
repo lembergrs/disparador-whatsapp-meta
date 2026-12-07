@@ -17,7 +17,7 @@ class MetaErrorMessageService
             '131048' => 'A Meta restringiu os envios deste número por questões de qualidade. Verifique a qualidade da conta no Gerenciador do WhatsApp.',
             '131049' => 'A Meta restringiu a entrega desta mensagem de marketing ao destinatário (código 131049). Aguarde pelo menos 24 horas antes de tentar novamente. A entrega não é garantida.',
             '131050' => 'O destinatário optou por não receber mensagens de marketing desta empresa. Não reenvie mensagens de marketing enquanto essa preferência estiver ativa.',
-            '131042' => 'Problema no faturamento da conta WhatsApp. Verifique a forma de pagamento na Meta.',
+            '131042' => 'Abra o Gerenciador do WhatsApp na Meta e verifique a forma de pagamento e se há cobranças pendentes na conta deste número. Depois de regularizar, faça um envio de teste e aguarde a confirmação de entrega antes de reenviar aos contatos com falha.',
             '131056' => 'Muitas mensagens enviadas ao mesmo destinatário em pouco tempo. Aguarde antes de tentar novamente.',
             '132000' => 'Quantidade de parâmetros diferente da definida no modelo. Revise as variáveis.',
             '132001' => 'Modelo não encontrado ou não aprovado no idioma selecionado. Confira o modelo na Meta.',
@@ -32,9 +32,12 @@ class MetaErrorMessageService
         return $mensagem !== '' ? $mensagem : 'Não foi possível entregar a mensagem.';
     }
 
-    public static function detalhes($retorno, $mensagem): array
+    public static function detalhes($retorno, $mensagem, $codigoWebhook = null): array
     {
-        $codigo = self::codigoDoRetorno($retorno);
+        $codigo = preg_replace('/[^A-Za-z0-9_.-]/', '', (string) $codigoWebhook);
+        if ($codigo === '') {
+            $codigo = self::codigoDoRetorno($retorno);
+        }
         $original = MensagemStatusService::sanitizarErro($mensagem);
         if ($codigo === '' && stripos($original, 'healthy ecosystem engagement') !== false) {
             $codigo = '131049';
