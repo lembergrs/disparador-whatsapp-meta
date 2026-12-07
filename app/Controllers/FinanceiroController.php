@@ -61,6 +61,13 @@ class FinanceiroController extends Controller
 
         $planoAtual = $planoModel->buscar((int) ($usuario['CLI_Plano_DR'] ?? 0)) ?: [];
         $emPrePago = PlanoPrePagoConfigService::ehPrePago($planoAtual);
+        $previsaoExcedente = !$emPrePago && $assinaturaAtual
+            && ($usuario['CLI_StatusCadastro'] ?? '') === 'ativo'
+            ? $cobrancaModel->preverExcedenteDaProximaMensalidade(
+                $assinaturaAtual,
+                new \DateTimeImmutable('first day of this month midnight')
+            )
+            : null;
         $prePagoAtivo = $emPrePago && ($usuario['CLI_StatusCadastro'] ?? '') === 'ativo'
             && ($usuario['CLI_StatusPagamento'] ?? '') === 'pago';
         $planosMigracao = $prePagoAtivo
@@ -104,6 +111,7 @@ class FinanceiroController extends Controller
                 'faturasPerPageDefault' => 5,
                 'excedente' => $excedente,
                 'numerosAtivos' => $numerosAtivos,
+                'previsaoExcedente' => $previsaoExcedente,
                 'assinaturaAtual' => $assinaturaAtual,
                 'ofertasPlanos' => $ofertasPlanos,
                 'situacaoFinanceira' => $situacaoFinanceira

@@ -370,6 +370,27 @@ $situacaoObrigacao = (string) ($situacaoFinanceira['situacao'] ?? 'regular');
     </div>
 </div>
 
+<?php if (!empty($previsaoExcedente)) { ?>
+    <div class="card mb-3">
+        <div class="card-header"><h3 class="card-title">Previsão da próxima cobrança</h3></div>
+        <div class="card-body">
+            <p class="mb-3">Vencimento previsto em <strong><?= date('d/m/Y', strtotime($previsaoExcedente['vencimento'])); ?></strong>.</p>
+            <dl class="row mb-2">
+                <dt class="col-sm-8">Valor do plano</dt>
+                <dd class="col-sm-4">R$ <?= number_format($previsaoExcedente['base'] / 100, 2, ',', '.'); ?></dd>
+                <dt class="col-sm-8">
+                    Excedente de <?= htmlspecialchars($previsaoExcedente['competencia'], ENT_QUOTES, 'UTF-8'); ?>
+                    (<?= number_format($previsaoExcedente['mensagens'], 0, ',', '.'); ?> mensagens)
+                </dt>
+                <dd class="col-sm-4">R$ <?= number_format($previsaoExcedente['centavos'] / 100, 2, ',', '.'); ?></dd>
+                <dt class="col-sm-8">Total previsto antes de abatimentos</dt>
+                <dd class="col-sm-4 font-weight-bold">R$ <?= number_format(($previsaoExcedente['base'] + $previsaoExcedente['centavos']) / 100, 2, ',', '.'); ?></dd>
+            </dl>
+            <p class="text-muted mb-0">O valor para pagamento aparecerá em Minhas Faturas após a emissão.</p>
+        </div>
+    </div>
+<?php } ?>
+
 <div class="card mb-3" id="cardMinhasFaturas">
     <div class="card-header d-flex align-items-center justify-content-between">
         <h3 class="card-title mb-0">Minhas Faturas</h3>
