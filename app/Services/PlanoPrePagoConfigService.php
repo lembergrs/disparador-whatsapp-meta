@@ -11,6 +11,29 @@ final class PlanoPrePagoConfigService
         return defined('PRE_PAGO_CONTRATACAO_HABILITADA') && PRE_PAGO_CONTRATACAO_HABILITADA === true;
     }
 
+    public static function ofertasPublicas(\Models\Plano $planos): array
+    {
+        if (!self::contratacaoHabilitada()) {
+            return [];
+        }
+
+        $ofertas = [];
+        foreach ($planos->listarAtivos() as $plano) {
+            if (($plano['PLA_Publico'] ?? '') !== 'S' || !self::ehPrePago($plano)) {
+                continue;
+            }
+
+            try {
+                $plano['parametros'] = self::parametros($plano);
+                $ofertas[] = $plano;
+            } catch (DomainException $e) {
+                error_log('[pre_pago] Oferta com configuração inválida. Plano ' . (int) $plano['PLA_ID']);
+            }
+        }
+
+        return $ofertas;
+    }
+
     public static function ehPrePago(array $plano): bool
     {
         return ($plano['PLA_Modalidade'] ?? 'recorrente') === 'pre_pago';

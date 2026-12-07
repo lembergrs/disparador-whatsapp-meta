@@ -53,6 +53,7 @@ class SiteController extends Controller
         $this->view('site/home', [
             'titulo' => 'Disparador.net WhatsApp',
             'planos' => $planos,
+            'ofertasPrePago' => \Services\PlanoPrePagoConfigService::ofertasPublicas($planoModel),
             'ofertasPublicasPlanos' => $ofertasPublicasPlanos,
             'campanhaIndicacaoPublica' => $campanhaIndicacaoPublica,
             'whatsappSite' => $this->dadosWhatsappSite()

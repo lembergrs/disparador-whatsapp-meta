@@ -249,6 +249,9 @@ $situacaoObrigacao = (string) ($situacaoFinanceira['situacao'] ?? 'regular');
         <div class="card-body">
             <p>Ativação por Pix de R$ <?= $valorPrePago::valorDecimal($parametros['ativacao'], ','); ?>.
                 R$ <?= $valorPrePago::valorDecimal($parametros['disparo'], ','); ?> por tentativa de envio. Sem mensalidade.</p>
+            <p><?= (int) $parametros['numeros']; ?> número(s) de WhatsApp · <?= (int) $parametros['usuarios']; ?> usuário(s) incluídos.
+                Vaga adicional por R$ <?= $valorPrePago::valorDecimal($parametros['usuario_adicional'], ','); ?> em pagamento único.</p>
+            <?php require __DIR__ . '/../partials/regras_pre_pago.php'; ?>
             <form method="post" action="<?= BASE_URL; ?>/index.php?url=financeiro/contratarPrePago">
                 <?= \Core\Csrf::input(); ?>
                 <input type="hidden" name="plano" value="<?= $idPrePago; ?>">
