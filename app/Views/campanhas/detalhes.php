@@ -246,12 +246,13 @@ function dataBR($data)
                     <td>
                         <?php if(!empty($item['erro_detalhes'])){ ?>
                             <?= htmlspecialchars($item['erro_detalhes']['resumo'], ENT_QUOTES, 'UTF-8'); ?>
-                            <button type="button" class="btn btn-link btn-sm p-0 ml-1" aria-label="Detalhes do erro" aria-expanded="false" data-toggle="collapse" data-target="#erroFila<?= (int)$item['FIL_ID']; ?>"><i class="fas fa-info-circle"></i></button>
-                            <div class="collapse mt-2 text-break" id="erroFila<?= (int)$item['FIL_ID']; ?>">
-                                <strong>Orientação:</strong> <?= htmlspecialchars($item['erro_detalhes']['explicacao'], ENT_QUOTES, 'UTF-8'); ?>
-                                <hr class="my-2">
-                                <small>Mensagem técnica registrada: <?= htmlspecialchars($item['erro_detalhes']['original'] ?: 'Indisponível', ENT_QUOTES, 'UTF-8'); ?></small>
-                            </div>
+                            <button type="button" class="btn btn-link btn-sm p-0"
+                                    data-toggle="modal" data-target="#modalFalhaCampanha"
+                                    data-resumo="<?= htmlspecialchars($item['erro_detalhes']['resumo'], ENT_QUOTES, 'UTF-8'); ?>"
+                                    data-orientacao="<?= htmlspecialchars($item['erro_detalhes']['explicacao'], ENT_QUOTES, 'UTF-8'); ?>"
+                                    data-retorno-tecnico="<?= htmlspecialchars($item['erro_detalhes']['original'], ENT_QUOTES, 'UTF-8'); ?>">
+                                Ver orientação
+                            </button>
                         <?php }else{ ?>
                             <?= htmlspecialchars($item['FIL_Erro'] ?: '-', ENT_QUOTES, 'UTF-8'); ?>
                         <?php } ?>
@@ -443,9 +444,51 @@ Confirmar Reagendamento
 
 </div>
 
+<div class="modal fade" id="modalFalhaCampanha" tabindex="-1"
+     aria-labelledby="tituloFalhaCampanha" aria-hidden="true">
+    <div class="modal-dialog modal-lg modal-dialog-scrollable">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h4 class="modal-title" id="tituloFalhaCampanha">Detalhes da falha</h4>
+                <button type="button" class="close" data-dismiss="modal" aria-label="Fechar">
+                    <span aria-hidden="true">&times;</span>
+                </button>
+            </div>
+            <div class="modal-body">
+                <h5 id="resumoFalhaCampanha"></h5>
+                <p class="mb-1"><strong>O que fazer</strong></p>
+                <p id="orientacaoFalhaCampanha"></p>
+                <details id="detalhesTecnicosFalhaCampanha" hidden>
+                    <summary>Mensagem técnica</summary>
+                    <p class="text-break text-muted mt-2 mb-0" id="retornoTecnicoFalhaCampanha"></p>
+                </details>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-dismiss="modal">Fechar</button>
+            </div>
+        </div>
+    </div>
+</div>
+
 <script>
 
 $(document).ready(function(){
+
+    $('#modalFalhaCampanha').on('show.bs.modal', function(event){
+        const botao = event.relatedTarget;
+        if (!botao) {
+            return;
+        }
+
+        document.getElementById('resumoFalhaCampanha').textContent = botao.dataset.resumo;
+        document.getElementById('orientacaoFalhaCampanha').textContent = botao.dataset.orientacao;
+        document.getElementById('retornoTecnicoFalhaCampanha').textContent = botao.dataset.retornoTecnico;
+
+        const detalhes = document.getElementById('detalhesTecnicosFalhaCampanha');
+        detalhes.hidden = !botao.dataset.retornoTecnico.trim();
+        detalhes.open = false;
+    });
+
 
     $('#tabelaFila').DataTable({
 
