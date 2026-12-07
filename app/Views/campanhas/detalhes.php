@@ -24,7 +24,13 @@ function statusBadge($status)
 
     $class = $classes[$status] ?? 'secondary';
 
-    $label = str_replace('_', ' ', $status);
+    $labels = [
+        'aguardando_confirmacao' => 'Aguardando confirmação',
+        'sent' => 'Enviada pela Meta',
+        'delivered' => 'Entregue',
+        'read' => 'Lida',
+    ];
+    $label = $labels[$status] ?? str_replace('_', ' ', $status);
 
     return '<span class="badge badge-' . $class . '">' . ucfirst($label) . '</span>';
 }
@@ -88,7 +94,7 @@ function dataBR($data)
 
         <div class="row">
 
-            <div class="col-md-4">
+            <div class="col-md-3">
 
                 <div class="small-box bg-info">
 
@@ -105,9 +111,9 @@ function dataBR($data)
 
             </div>
 
-            <div class="col-md-4">
+            <div class="col-md-3">
 
-                <div class="small-box bg-success">
+                <div class="small-box bg-secondary">
 
                     <div class="inner">
                         <h3><?= $campanha['CAM_TotalEnviados']; ?></h3>
@@ -122,7 +128,17 @@ function dataBR($data)
 
             </div>
 
-            <div class="col-md-4">
+            <div class="col-md-3">
+                <div class="small-box bg-success">
+                    <div class="inner">
+                        <h3><?= $totalEntregues; ?></h3>
+                        <p>Entregas confirmadas</p>
+                    </div>
+                    <div class="icon"><i class="fas fa-check-double"></i></div>
+                </div>
+            </div>
+
+            <div class="col-md-3">
 
                 <div class="small-box bg-danger">
 
@@ -142,6 +158,13 @@ function dataBR($data)
         </div>
 
         <p class="text-muted">Uma mensagem aceita para processamento pode falhar depois. O aceite não confirma a entrega.</p>
+
+        <?php if ($falhasFaturamentoMeta > 0) { ?>
+            <div class="alert alert-warning">
+                <strong>Problema de faturamento na Meta (131042) em <?= $falhasFaturamentoMeta; ?> mensagens.</strong>
+                <?= htmlspecialchars(\Services\MetaErrorMessageService::amigavel('131042'), ENT_QUOTES, 'UTF-8'); ?>
+            </div>
+        <?php } ?>
 
         <?php $segmentacao = json_decode($campanha['CAM_SegmentacaoJson'] ?? '{}', true); ?>
         <?php if (!empty($segmentacao)) { ?>
@@ -217,7 +240,7 @@ function dataBR($data)
                     <td><?= $item['FIL_ID']; ?></td>
                     <td><?= $item['CON_Nome']; ?></td>
                     <td><?= $item['CON_Telefone']; ?></td>
-                    <td><?= statusBadge($item['FIL_Status']); ?></td>
+                    <td><?= statusBadge($item['status_relatorio']); ?></td>
                     <td><?= $item['FIL_Tentativas']; ?></td>
                     <td><?= dataBR($item['FIL_DataEnvio']); ?></td>
                     <td>

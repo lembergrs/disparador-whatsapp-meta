@@ -237,15 +237,37 @@ class CampanhaController extends Controller
         $fila =
             $this->campanhaModel->listarFilaPorCliente($id, $usuario['CLI_ID']);
 
+        $retornosMeta = $this->campanhaModel->consultarRetornosMetaDaFila($fila, (int) $usuario['CLI_ID']);
+        $totalEntregues = 0;
         $totalFalhasFila = 0;
-        foreach($fila as &$itemFila){
-            if(in_array($itemFila['FIL_Status'] ?? '', ['erro', 'failed'], true)){
+        $falhasFaturamentoMeta = 0;
+        foreach ($fila as &$itemFila) {
+            $retornoMeta = $retornosMeta[$itemFila['FIL_MessageId'] ?? ''] ?? [];
+            $statusMeta = \Services\MensagemStatusService::normalizar($retornoMeta['MSG_Status'] ?? null);
+            $codigoFalhaRegistrada = $retornoMeta['codigo_falha_registrada'] ?? null;
+            $itemFila['status_relatorio'] = $itemFila['FIL_Status'];
+
+            if (in_array($statusMeta, ['delivered', 'read'], true)) {
+                $totalEntregues++;
+                $itemFila['status_relatorio'] = $statusMeta;
+                continue;
+            }
+
+            if ($statusMeta === 'failed' || $codigoFalhaRegistrada !== null
+                || in_array($itemFila['FIL_Status'], ['erro', 'failed'], true)) {
                 $totalFalhasFila++;
-                $itemFila['erro_detalhes'] = MetaErrorMessageService::detalhes($itemFila['FIL_Retorno'] ?? null, $itemFila['FIL_Erro'] ?? null);
-                $codigo=MetaErrorMessageService::codigoDoRetorno($itemFila['FIL_Retorno'] ?? null);
-                if($codigo !== ''){
-                    $itemFila['FIL_Erro']=MetaErrorMessageService::amigavel($codigo, $itemFila['FIL_Erro'] ?? null);
+                $itemFila['status_relatorio'] = 'erro';
+                $codigo = ($retornoMeta['MSG_CodigoErro'] ?? '') ?: $codigoFalhaRegistrada;
+                $itemFila['erro_detalhes'] = MetaErrorMessageService::detalhes(
+                    $itemFila['FIL_Retorno'] ?? null,
+                    ($retornoMeta['MSG_MensagemErro'] ?? '') ?: ($itemFila['FIL_Erro'] ?? null),
+                    $codigo
+                );
+                if (($codigo ?: MetaErrorMessageService::codigoDoRetorno($itemFila['FIL_Retorno'] ?? null)) === '131042') {
+                    $falhasFaturamentoMeta++;
                 }
+            } elseif ($itemFila['FIL_Status'] === 'enviado') {
+                $itemFila['status_relatorio'] = $statusMeta === 'sent' ? 'sent' : 'aguardando_confirmacao';
             }
         }
         unset($itemFila);
@@ -256,7 +278,9 @@ class CampanhaController extends Controller
                 'titulo' => 'Detalhes da Campanha',
                 'campanha' => $campanha,
                 'fila' => $fila,
-                'totalFalhasFila' => $totalFalhasFila
+                'totalFalhasFila' => $totalFalhasFila,
+                'totalEntregues' => $totalEntregues,
+                'falhasFaturamentoMeta' => $falhasFaturamentoMeta
             ]
         );
     }
