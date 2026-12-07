@@ -96,13 +96,7 @@ class Cobranca
             return false;
         }
 
-        $sql = $this->db->prepare("
-            SELECT ROUND(SUM(EXC_ValorTotal) * 100)
-            FROM excedentes_mensais
-            WHERE CLI_ID = ? AND EXC_AnoMes = ? AND EXC_Status = 'pendente' AND EXC_ValorTotal > 0
-        ");
-        $sql->execute([(int) $cobranca['CLI_ID'], $competencia]);
-        $adicionais = (int) $sql->fetchColumn();
+        $adicionais = $this->excedentePendente((int) $cobranca['CLI_ID'], $competencia)['centavos'];
         if ($adicionais <= 0) {
             return false;
         }
@@ -122,6 +116,51 @@ class Cobranca
         }
 
         return $sql->rowCount() === 1;
+    }
+
+    public function preverExcedenteDaProximaMensalidade(array $assinatura, \DateTimeImmutable $mes): ?array
+    {
+        $vencimento = (string) ($assinatura['ASS_DataProximaCobranca'] ?? '');
+        if (($assinatura['ASS_Status'] ?? '') !== 'ativa'
+            || $vencimento < $mes->format('Y-m-01')
+            || $vencimento >= $mes->modify('+1 month')->format('Y-m-01')
+            || !$this->colunaExiste('cobrancas', 'COB_CompetenciaExcedente')) {
+            return null;
+        }
+
+        $clienteId = (int) $assinatura['CLI_ID'];
+        $competencia = $mes->modify('-1 month');
+        $excedente = $this->excedentePendente($clienteId, $competencia->format('Ym'));
+        if ($excedente['centavos'] <= 0 || $this->buscarPorCompetencia((int) $assinatura['ASS_ID'], $vencimento)) {
+            return null;
+        }
+
+        $sql = $this->db->prepare('SELECT 1 FROM cobrancas WHERE CLI_ID = ? AND COB_CompetenciaExcedente = ? LIMIT 1');
+        $sql->execute([$clienteId, $competencia->format('Ym')]);
+        if ($sql->fetchColumn()) {
+            return null;
+        }
+
+        return $excedente + [
+            'competencia' => $competencia->format('m/Y'),
+            'vencimento' => $vencimento,
+            'base' => (int) round((float) $assinatura['ASS_Valor'] * 100),
+        ];
+    }
+
+    private function excedentePendente(int $clienteId, string $competencia): array
+    {
+        $sql = $this->db->prepare("
+            SELECT ROUND(SUM(EXC_ValorTotal) * 100) AS centavos, SUM(EXC_Mensagens) AS mensagens
+            FROM excedentes_mensais
+            WHERE CLI_ID = ? AND EXC_AnoMes = ? AND EXC_Status = 'pendente' AND EXC_ValorTotal > 0
+        ");
+        $sql->execute([$clienteId, $competencia]);
+        $resultado = $sql->fetch(PDO::FETCH_ASSOC);
+        return [
+            'centavos' => (int) ($resultado['centavos'] ?? 0),
+            'mensagens' => (int) ($resultado['mensagens'] ?? 0),
+        ];
     }
 
     public function registrarComposicaoDesconto($id, array $dados)
