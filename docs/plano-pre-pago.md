@@ -3,7 +3,7 @@
 ## Regras aprovadas
 - A Partner API fica fora do escopo atual do Plano Pré-Pago. Sua inclusão poderá ser avaliada em uma etapa futura.
 - Modalidade independente da recorrência; taxa única de ativação, sem mensalidade ou fidelidade.
-- Um número e duas vagas de usuário inicialmente. Usar valores comerciais de teste durante o desenvolvimento.
+- Um número e duas vagas de usuário inicialmente.
 - Recarga inicial opcional, podendo integrar o mesmo Pix da ativação com composição discriminada.
 - Apenas Pix para ativação, recargas e vagas adicionais. Não alterar meios de pagamento dos planos recorrentes.
 - Créditos adquiridos acumulativos, sem expiração enquanto cadastro ativo. Sem saldo negativo para novos envios.
@@ -29,8 +29,20 @@ Cobrança Pix confirmada deve ser validada por identidade, valor e finalidade; e
 6. Interfaces, contratação, extrato e NFS-e (NfseController, NfseEmissionService, persistência e view).
 7. Homologação e regressão antes de publicação.
 
-## Pendências de implementação
-Definir valores comerciais definitivos antes da publicação. Validar origem de eventos de coexistência no código e em testes reais. Nenhuma mudança de produção autorizada por esta especificação.
+## Valores de lançamento
+
+| Item | Valor | Campo em `planos` |
+| --- | ---: | --- |
+| Ativação única | R$ 50,00 | `PLA_AtivacaoCentavos = 5000` |
+| Tentativa de envio | R$ 0,10 | `PLA_DisparoCentavos = 10` |
+| Recarga mínima | R$ 10,00 | `PLA_RecargaMinimaCentavos = 1000` |
+| Vaga adicional | R$ 25,00 | `PLA_UsuarioAdicionalCentavos = 2500` |
+
+As tarifas da Meta são cobradas separadamente.
+
+## Validação da publicação
+
+Validar a origem dos eventos de coexistência e conferir a primeira confirmação automática de Pix pelo webhook do Asaas e os primeiros envios reais com uma conta de teste. Manter a oferta pública desativada durante a conferência inicial.
 
 ## Estado da branch de desenvolvimento
 
