@@ -518,10 +518,15 @@ class CampanhaController extends Controller
         return $destinatarios;
     }
 
-    private function filtrarEtiquetasReenvio(array $destinatarios, array $mapa, array $excluir): array
-    {
-        return array_filter($destinatarios, static function ($telefone) use ($mapa, $excluir): bool {
-            return !array_intersect($mapa[$telefone] ?? [], $excluir);
+    private function filtrarPublicoReenvio(
+        array $destinatarios, array $mapa, array $etiquetas, string $modo, array $removidos
+    ): array {
+        return array_filter($destinatarios, static function ($telefone) use ($mapa, $etiquetas, $modo, $removidos): bool {
+            if (isset($removidos[$telefone])) {
+                return false;
+            }
+            $marcado = (bool) array_intersect($mapa[$telefone] ?? [], $etiquetas);
+            return $modo === 'incluir' ? $marcado : !$marcado;
         }, ARRAY_FILTER_USE_KEY);
     }
 
@@ -578,16 +583,30 @@ class CampanhaController extends Controller
             $db->beginTransaction();
             $fila = $this->campanhaModel->listarFilaPorCliente($id, $clienteId);
             $destinatarios = $this->destinatariosFalhos($fila, $this->campanhaModel->consultarRetornosMetaDaFila($fila, $clienteId));
-            $etiquetasExcluidas = $_POST['excluir_etiquetas'] ?? [];
-            if (!is_array($etiquetasExcluidas)) {
-                throw new \DomainException('Seleção de etiquetas inválida.');
+            $modo = $_POST['modo_etiquetas'] ?? 'excluir';
+            $etiquetasSelecionadas = $_POST['etiquetas_reenvio'] ?? [];
+            if (!in_array($modo, ['incluir', 'excluir'], true) || !is_array($etiquetasSelecionadas)
+                || ($modo === 'incluir' && !$etiquetasSelecionadas)) {
+                throw new \DomainException('Selecione as etiquetas para definir o público do reenvio.');
+            }
+
+            $removidos = [];
+            $exclusaoManual = $_POST['telefones_removidos'] ?? '';
+            if (!is_string($exclusaoManual)) {
+                throw new \DomainException('Seleção de contatos inválida.');
+            }
+            foreach ($exclusaoManual === '' ? [] : explode(',', $exclusaoManual) as $telefone) {
+                if (!isset($reenvio['destinatarios'][$telefone])) {
+                    throw new \DomainException('Seleção de contatos inválida.');
+                }
+                $removidos[$telefone] = true;
             }
 
             $mapaAtual = [];
-            if ($etiquetasExcluidas) {
+            if ($etiquetasSelecionadas) {
                 $conversas = new \Models\Conversa();
                 $etiquetasPermitidas = array_map('strval', array_column($conversas->listarEtiquetas($clienteId), 'ETQ_ID'));
-                foreach ($etiquetasExcluidas as $etiqueta) {
+                foreach ($etiquetasSelecionadas as $etiqueta) {
                     if (!is_string($etiqueta) || !in_array($etiqueta, $etiquetasPermitidas, true)) {
                         throw new \DomainException('As etiquetas selecionadas mudaram. Confira o público do reenvio.');
                     }
@@ -595,8 +614,10 @@ class CampanhaController extends Controller
                 $mapaAtual = $conversas->etiquetasAtivasPorTelefone($clienteId, $metaId, array_keys($destinatarios));
             }
 
-            $previstos = $this->filtrarEtiquetasReenvio($reenvio['destinatarios'], $reenvio['mapa_etiquetas'], $etiquetasExcluidas);
-            $destinatarios = $this->filtrarEtiquetasReenvio($destinatarios, $mapaAtual, $etiquetasExcluidas);
+            $previstos = $this->filtrarPublicoReenvio(
+                $reenvio['destinatarios'], $reenvio['mapa_etiquetas'], $etiquetasSelecionadas, $modo, $removidos
+            );
+            $destinatarios = $this->filtrarPublicoReenvio($destinatarios, $mapaAtual, $etiquetasSelecionadas, $modo, $removidos);
             if (!$destinatarios || $destinatarios !== $previstos) {
                 throw new \DomainException('O público de reenvio mudou ou ficou vazio. Confira os destinatários e tente novamente.');
             }
