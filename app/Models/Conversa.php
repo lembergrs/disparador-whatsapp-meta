@@ -1034,6 +1034,39 @@ class Conversa
         return $sql->fetch(PDO::FETCH_ASSOC);
     }
 
+    public function etiquetasAtivasPorTelefone(int $clienteId, int $metaId, array $telefones): array
+    {
+        $porVariante = [];
+        foreach ($telefones as $telefone) {
+            foreach (TelefoneService::variantes($telefone) as $variante) {
+                $porVariante[$variante][] = $telefone;
+            }
+        }
+
+        $mapa = [];
+        foreach (array_chunk(array_keys($porVariante), 200) as $lote) {
+            $parametros = implode(', ', array_fill(0, count($lote), '?'));
+            $sql = $this->db->prepare("
+                SELECT c.CVS_Numero, c.CVS_NumeroNormalizado, e.ETQ_ID
+                FROM conversas c
+                INNER JOIN conversa_etiqueta_vinculos v ON v.CVS_ID = c.CVS_ID
+                INNER JOIN conversa_etiquetas e ON e.ETQ_ID = v.ETQ_ID AND e.CLI_ID = c.CLI_ID
+                WHERE c.CLI_ID = ? AND c.MTA_ID = ? AND c.CVS_Ativo = 'S' AND e.ETQ_Ativo = 'S'
+                  AND (c.CVS_NumeroNormalizado IN ($parametros) OR c.CVS_Numero IN ($parametros))
+            ");
+            $sql->execute(array_merge([$clienteId, $metaId], $lote, $lote));
+            while ($linha = $sql->fetch(PDO::FETCH_ASSOC)) {
+                $variantes = array_unique(array_filter([$linha['CVS_NumeroNormalizado'], $linha['CVS_Numero']]));
+                foreach ($variantes as $variante) {
+                    foreach ($porVariante[$variante] ?? [] as $telefone) {
+                        $mapa[$telefone][(int) $linha['ETQ_ID']] = (int) $linha['ETQ_ID'];
+                    }
+                }
+            }
+        }
+        return array_map('array_values', $mapa);
+    }
+
     public function listarEtiquetas($clienteId)
     {
         $sql = $this->db->prepare("
