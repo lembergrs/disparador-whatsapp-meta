@@ -47,7 +47,9 @@ class CampanhaController extends Controller
         $filtroGrupo = $_GET['grupo'] ?? '';
         $filtroGrupo = is_string($filtroGrupo) && $gruposDisponiveis ? $filtroGrupo : '';
         $grupo = str_starts_with($filtroGrupo, 'nome:') ? substr($filtroGrupo, 5) : null;
-        $campanhas = $this->campanhaModel->listarPorCliente($clienteId, $grupo, $filtroGrupo === 'sem');
+        $arquivamentoDisponivel = $this->campanhaModel->arquivamentoDisponivel();
+        $mostrarArquivadas = $arquivamentoDisponivel && ($_GET['arquivadas'] ?? '') === '1';
+        $campanhas = $this->campanhaModel->listarPorCliente($clienteId, $grupo, $filtroGrupo === 'sem', $mostrarArquivadas);
         $templates =
             $this->templateModel
             ->listarAprovadosParaEnvioPorCliente(
@@ -82,6 +84,8 @@ class CampanhaController extends Controller
                 'gruposDisponiveis' => $gruposDisponiveis,
                 'grupos' => $this->campanhaModel->listarGrupos($clienteId),
                 'filtroGrupo' => $filtroGrupo,
+                'arquivamentoDisponivel' => $arquivamentoDisponivel,
+                'mostrarArquivadas' => $mostrarArquivadas,
                 'falhasPorCampanha' => $this->campanhaModel->contarFalhasPorCampanha($campanhas, (int) $usuario['CLI_ID']),
                 'templates' => $templates,
                 'camposContato' => $camposContato,
@@ -93,6 +97,31 @@ class CampanhaController extends Controller
                 'metaContaLimite' => $metaContaLimite
             ]
         );
+    }
+
+    public function definirArquivamento()
+    {
+        $this->validarCsrfPost();
+        $clienteId = (int) Auth::usuario()['CLI_ID'];
+        $id = filter_var($_POST['id'] ?? null, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+        $acao = $_POST['acao'] ?? '';
+        $grupo = $_POST['grupo'] ?? '';
+        $filtros = [
+            'grupo' => is_string($grupo) ? $grupo : '',
+            'arquivadas' => ($_POST['arquivadas'] ?? '') === '1' ? '1' : null,
+        ];
+
+        if (!$id || !in_array($acao, ['arquivar', 'restaurar'], true)
+            || !$this->campanhaModel->arquivamentoDisponivel()
+            || !$this->campanhaModel->buscarPorCliente($id, $clienteId)) {
+            Session::flash('error', 'Campanha indisponível para arquivamento ou restauração.');
+        } else {
+            $arquivar = $acao === 'arquivar';
+            $this->campanhaModel->definirArquivamento($id, $clienteId, $arquivar);
+            Session::flash('success', $arquivar ? 'Campanha arquivada.' : 'Campanha restaurada.');
+        }
+
+        $this->redirect('campanha&' . http_build_query($filtros));
     }
 
     private function lerGrupo($valor): ?string

@@ -101,22 +101,32 @@ style="display:none;"
 
         </button>
 
-        <?php if ($gruposDisponiveis) { ?>
+        <?php if ($gruposDisponiveis || $arquivamentoDisponivel) { ?>
             <form class="form-inline mt-2" method="get" action="<?= BASE_URL; ?>/index.php">
                 <input type="hidden" name="url" value="campanha">
-                <label for="filtroGrupoCampanha" class="mr-2">Grupo</label>
-                <select class="form-control mr-2" name="grupo" id="filtroGrupoCampanha">
-                    <option value="">Todos os grupos</option>
-                    <option value="sem" <?= $filtroGrupo === 'sem' ? 'selected' : ''; ?>>Sem grupo</option>
-                    <?php foreach ($grupos as $grupo) {
-                        $opcao = 'nome:' . $grupo;
-                    ?>
-                        <option value="<?= htmlspecialchars($opcao, ENT_QUOTES, 'UTF-8'); ?>" <?= $filtroGrupo === $opcao ? 'selected' : ''; ?>>
-                            <?= htmlspecialchars($grupo, ENT_QUOTES, 'UTF-8'); ?>
-                        </option>
-                    <?php } ?>
-                </select>
-                <button type="submit" class="btn btn-outline-secondary">Filtrar</button>
+                <?php if ($gruposDisponiveis) { ?>
+                    <label for="filtroGrupoCampanha" class="mr-2">Grupo</label>
+                    <select class="form-control mr-2" name="grupo" id="filtroGrupoCampanha">
+                        <option value="">Todos os grupos</option>
+                        <option value="sem" <?= $filtroGrupo === 'sem' ? 'selected' : ''; ?>>Sem grupo</option>
+                        <?php foreach ($grupos as $grupo) {
+                            $opcao = 'nome:' . $grupo;
+                        ?>
+                            <option value="<?= htmlspecialchars($opcao, ENT_QUOTES, 'UTF-8'); ?>" <?= $filtroGrupo === $opcao ? 'selected' : ''; ?>>
+                                <?= htmlspecialchars($grupo, ENT_QUOTES, 'UTF-8'); ?>
+                            </option>
+                        <?php } ?>
+                    </select>
+                    <button type="submit" class="btn btn-outline-secondary">Filtrar</button>
+                <?php } ?>
+                <?php if ($arquivamentoDisponivel) { ?>
+                    <div class="custom-control custom-checkbox ml-sm-3 mt-2 mt-sm-0">
+                        <input type="checkbox" class="custom-control-input" id="mostrarCampanhasArquivadas"
+                               name="arquivadas" value="1" <?= $mostrarArquivadas ? 'checked' : ''; ?>
+                               onchange="this.form.submit()">
+                        <label class="custom-control-label" for="mostrarCampanhasArquivadas">Mostrar campanhas arquivadas</label>
+                    </div>
+                <?php } ?>
             </form>
         <?php } ?>
 
@@ -148,7 +158,9 @@ style="display:none;"
 
             <tbody>
 
-            <?php foreach($campanhas as $campanha){ ?>
+            <?php foreach($campanhas as $campanha){
+                $arquivada = !empty($campanha['CAM_ArquivadaEm']);
+            ?>
 
             <tr>
 
@@ -158,6 +170,7 @@ style="display:none;"
 
                 <td>
                     <?= $campanha['CAM_Nome']; ?>
+                    <?php if ($arquivada) { ?><span class="badge badge-secondary">Arquivada</span><?php } ?>
                 </td>
 
                 <?php if ($gruposDisponiveis) { ?>
@@ -225,6 +238,16 @@ style="display:none;"
                     Preview
 
                     </a>
+                    <?php if ($arquivamentoDisponivel) { ?>
+                        <form method="post" action="<?= BASE_URL; ?>/index.php?url=campanha/definirArquivamento" class="d-inline">
+                            <?= \Core\Csrf::input(); ?>
+                            <input type="hidden" name="id" value="<?= (int) $campanha['CAM_ID']; ?>">
+                            <input type="hidden" name="grupo" value="<?= htmlspecialchars($filtroGrupo, ENT_QUOTES, 'UTF-8'); ?>">
+                            <input type="hidden" name="arquivadas" value="<?= $mostrarArquivadas ? '1' : '0'; ?>">
+                            <button type="submit" name="acao" value="<?= $arquivada ? 'restaurar' : 'arquivar'; ?>"
+                                    class="btn btn-outline-secondary btn-sm"><?= $arquivada ? 'Restaurar' : 'Arquivar'; ?></button>
+                        </form>
+                    <?php } ?>
                     <?php if(in_array($status, ['rascunho','agendada','processando'], true)){ ?>
 <form method="POST" action="<?= BASE_URL; ?>/index.php?url=campanha/cancelar" class="d-inline" onsubmit="return confirm('Cancelar os envios restantes? Mensagens já encaminhadas não podem ser canceladas.')">
     <?= \Core\Csrf::input(); ?>
