@@ -275,11 +275,26 @@ class CampanhaController extends Controller
             && in_array((int) $campanha['MTA_ID'], Auth::idsContasMetaPermitidas($usuario), true)) {
             $destinatarios = $this->destinatariosFalhos($fila, $retornosMeta);
             if ($destinatarios) {
-                $reenvio = ['token' => bin2hex(random_bytes(32)), 'total' => count($destinatarios)];
-                Session::set('campanha_reenvio', $reenvio + [
-                    'campanha' => (int) $id,
-                    'cliente' => (int) $usuario['CLI_ID'],
+                $clienteId = (int) $usuario['CLI_ID'];
+                $metaId = (int) $campanha['MTA_ID'];
+                $conversas = new \Models\Conversa();
+                $etiquetas = $conversas->listarEtiquetas($clienteId);
+                $mapaEtiquetas = $etiquetas ? $conversas->etiquetasAtivasPorTelefone($clienteId, $metaId, array_keys($destinatarios)) : [];
+                $token = bin2hex(random_bytes(32));
+                $reenvio = [
+                    'token' => $token,
                     'destinatarios' => $destinatarios,
+                    'nomes' => array_column($fila, 'CON_Nome', 'CON_ID'),
+                    'etiquetas' => $etiquetas,
+                    'mapa_etiquetas' => $mapaEtiquetas,
+                ];
+                Session::set('campanha_reenvio', [
+                    'token' => $token,
+                    'campanha' => (int) $id,
+                    'cliente' => $clienteId,
+                    'meta_id' => $metaId,
+                    'destinatarios' => $destinatarios,
+                    'mapa_etiquetas' => $mapaEtiquetas,
                 ]);
             }
         }
@@ -502,6 +517,13 @@ class CampanhaController extends Controller
         return $destinatarios;
     }
 
+    private function filtrarEtiquetasReenvio(array $destinatarios, array $mapa, array $excluir): array
+    {
+        return array_filter($destinatarios, static function ($telefone) use ($mapa, $excluir): bool {
+            return !array_intersect($mapa[$telefone] ?? [], $excluir);
+        }, ARRAY_FILTER_USE_KEY);
+    }
+
     public function reenviarFalhas()
     {
         $this->validarCsrfPost();
@@ -536,6 +558,12 @@ class CampanhaController extends Controller
             $this->redirect($origem);
             return;
         }
+        $metaId = (int) $template['MTA_ID'];
+        if ($metaId !== ($reenvio['meta_id'] ?? null)) {
+            Session::flash('error', 'O número da campanha mudou. Confira novamente o público do reenvio.');
+            $this->redirect($origem);
+            return;
+        }
         $this->validarContaMetaParaEnvio((int) $template['MTA_ID'], $clienteId);
 
         $db = \Core\Database::getInstance();
@@ -549,8 +577,27 @@ class CampanhaController extends Controller
             $db->beginTransaction();
             $fila = $this->campanhaModel->listarFilaPorCliente($id, $clienteId);
             $destinatarios = $this->destinatariosFalhos($fila, $this->campanhaModel->consultarRetornosMetaDaFila($fila, $clienteId));
-            if (!$destinatarios || $destinatarios !== $reenvio['destinatarios']) {
-                throw new \DomainException('O público de reenvio mudou. Confira os destinatários e tente novamente.');
+            $etiquetasExcluidas = $_POST['excluir_etiquetas'] ?? [];
+            if (!is_array($etiquetasExcluidas)) {
+                throw new \DomainException('Seleção de etiquetas inválida.');
+            }
+
+            $mapaAtual = [];
+            if ($etiquetasExcluidas) {
+                $conversas = new \Models\Conversa();
+                $etiquetasPermitidas = array_map('strval', array_column($conversas->listarEtiquetas($clienteId), 'ETQ_ID'));
+                foreach ($etiquetasExcluidas as $etiqueta) {
+                    if (!is_string($etiqueta) || !in_array($etiqueta, $etiquetasPermitidas, true)) {
+                        throw new \DomainException('As etiquetas selecionadas mudaram. Confira o público do reenvio.');
+                    }
+                }
+                $mapaAtual = $conversas->etiquetasAtivasPorTelefone($clienteId, $metaId, array_keys($destinatarios));
+            }
+
+            $previstos = $this->filtrarEtiquetasReenvio($reenvio['destinatarios'], $reenvio['mapa_etiquetas'], $etiquetasExcluidas);
+            $destinatarios = $this->filtrarEtiquetasReenvio($destinatarios, $mapaAtual, $etiquetasExcluidas);
+            if (!$destinatarios || $destinatarios !== $previstos) {
+                throw new \DomainException('O público de reenvio mudou ou ficou vazio. Confira os destinatários e tente novamente.');
             }
 
             $sufixo = ' — Reenvio #' . $id;

@@ -390,8 +390,8 @@ data-target="#modalReagendar"
         Reenviar somente falhas
     </button>
     <div class="modal fade" id="modalReenviarFalhas" tabindex="-1" aria-labelledby="tituloReenviarFalhas" aria-hidden="true">
-        <div class="modal-dialog">
-            <form class="modal-content" method="post" action="<?= BASE_URL; ?>/index.php?url=campanha/reenviarFalhas">
+        <div class="modal-dialog modal-lg modal-dialog-scrollable">
+            <form class="modal-content" id="formReenviarFalhas" method="post" action="<?= BASE_URL; ?>/index.php?url=campanha/reenviarFalhas">
                 <?= \Core\Csrf::input(); ?>
                 <input type="hidden" name="id" value="<?= (int) $campanha['CAM_ID']; ?>">
                 <input type="hidden" name="token" value="<?= htmlspecialchars($reenvio['token'], ENT_QUOTES, 'UTF-8'); ?>">
@@ -400,7 +400,33 @@ data-target="#modalReagendar"
                     <button type="button" class="close" data-dismiss="modal" aria-label="Fechar"><span aria-hidden="true">&times;</span></button>
                 </div>
                 <div class="modal-body">
-                    <p>Uma nova campanha será criada para <strong><?= $reenvio['total']; ?> destinatários elegíveis</strong>, com o mesmo template e número de envio.</p>
+                    <p>Uma nova campanha será criada com o mesmo template e número de envio.</p>
+                    <?php if ($reenvio['etiquetas']) { ?>
+                        <fieldset class="mb-3">
+                            <legend class="h6">Excluir contatos com estas etiquetas</legend>
+                            <div class="border rounded p-2 overflow-auto" style="max-height: 9rem">
+                                <?php foreach ($reenvio['etiquetas'] as $etiqueta) { ?>
+                                    <label class="mr-3 mb-1">
+                                        <input type="checkbox" name="excluir_etiquetas[]" value="<?= (int) $etiqueta['ETQ_ID']; ?>">
+                                        <?= htmlspecialchars($etiqueta['ETQ_Nome'], ENT_QUOTES, 'UTF-8'); ?>
+                                    </label>
+                                <?php } ?>
+                            </div>
+                            <small class="form-text text-muted">Ficam fora do reenvio os contatos com qualquer etiqueta selecionada na conversa deste número de envio.</small>
+                        </fieldset>
+                    <?php } ?>
+                    <h5 class="h6">Destinatários do reenvio <span aria-live="polite">(<span id="totalReenvioFalhas"><?= count($reenvio['destinatarios']); ?></span>)</span></h5>
+                    <p id="reenvioFalhasVazio" class="text-muted" hidden>Nenhum destinatário com os filtros selecionados.</p>
+                    <div class="border rounded overflow-auto mb-3" style="max-height: 13rem" id="listaReenvioFalhas">
+                        <ul class="list-group list-group-flush">
+                            <?php foreach ($reenvio['destinatarios'] as $telefone => $contatoId) { ?>
+                                <li class="list-group-item py-1" data-etiquetas="<?= htmlspecialchars(implode(',', $reenvio['mapa_etiquetas'][$telefone] ?? []), ENT_QUOTES, 'UTF-8'); ?>">
+                                    <?= htmlspecialchars(($reenvio['nomes'][$contatoId] ?? '') ?: 'Contato sem nome', ENT_QUOTES, 'UTF-8'); ?>
+                                    <span class="text-muted ml-2"><?= htmlspecialchars((string) $telefone, ENT_QUOTES, 'UTF-8'); ?></span>
+                                </li>
+                            <?php } ?>
+                        </ul>
+                    </div>
                     <?php if ($falhasFaturamentoMeta > 0) { ?>
                         <p class="alert alert-warning">Regularize o faturamento na Meta e confirme a entrega de um envio de teste antes de agendar o reenvio.</p>
                     <?php } ?>
@@ -410,7 +436,7 @@ data-target="#modalReagendar"
                 </div>
                 <div class="modal-footer">
                     <button type="button" class="btn btn-secondary" data-dismiss="modal">Voltar</button>
-                    <button type="submit" class="btn btn-primary">Criar campanha de reenvio</button>
+                    <button type="submit" id="confirmarReenvioFalhas" class="btn btn-primary">Criar campanha de reenvio</button>
                 </div>
             </form>
         </div>
@@ -527,6 +553,20 @@ Confirmar Reagendamento
 <script>
 
 $(document).ready(function(){
+
+    $('#formReenviarFalhas').on('change', 'input[name="excluir_etiquetas[]"]', function(){
+        const formulario = this.form;
+        const selecionadas = new Set(Array.from(formulario.querySelectorAll('input[name="excluir_etiquetas[]"]:checked'), campo => campo.value));
+        let total = 0;
+        formulario.querySelectorAll('[data-etiquetas]').forEach(function(linha){
+            linha.hidden = linha.dataset.etiquetas.split(',').some(etiqueta => selecionadas.has(etiqueta));
+            if (!linha.hidden) total++;
+        });
+        document.getElementById('totalReenvioFalhas').textContent = total;
+        document.getElementById('listaReenvioFalhas').hidden = total === 0;
+        document.getElementById('reenvioFalhasVazio').hidden = total > 0;
+        document.getElementById('confirmarReenvioFalhas').disabled = total === 0;
+    });
 
     $('#modalFalhaCampanha').on('show.bs.modal', function(event){
         const botao = event.relatedTarget;
