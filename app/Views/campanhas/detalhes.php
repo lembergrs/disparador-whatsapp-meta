@@ -174,6 +174,22 @@ function dataBR($data)
 
         </div>
 
+        <?php if ($gruposDisponiveis) { ?>
+            <form class="form-inline align-items-end mb-3" method="post" action="<?= BASE_URL; ?>/index.php?url=campanha/definirGrupo">
+                <?= \Core\Csrf::input(); ?>
+                <input type="hidden" name="id" value="<?= (int) $campanha['CAM_ID']; ?>">
+                <div class="form-group mr-sm-2">
+                    <label class="mr-2" for="grupoCampanha">Grupo</label>
+                    <input type="text" class="form-control" name="grupo" id="grupoCampanha" list="gruposDaCampanha"
+                           maxlength="80" placeholder="Sem grupo" value="<?= htmlspecialchars($campanha['CAM_Grupo'] ?? '', ENT_QUOTES, 'UTF-8'); ?>">
+                    <datalist id="gruposDaCampanha">
+                        <?php foreach ($grupos as $grupo) { ?><option value="<?= htmlspecialchars($grupo, ENT_QUOTES, 'UTF-8'); ?>"><?php } ?>
+                    </datalist>
+                </div>
+                <button type="submit" class="btn btn-outline-primary">Salvar grupo</button>
+            </form>
+        <?php } ?>
+
         <p class="text-muted">Uma mensagem aceita para processamento pode falhar depois. O aceite não confirma a entrega.</p>
 
         <?php if ($falhasFaturamentoMeta > 0) { ?>

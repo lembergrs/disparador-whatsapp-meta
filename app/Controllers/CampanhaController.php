@@ -42,12 +42,12 @@ class CampanhaController extends Controller
         $usuario =
             Auth::usuario();
 
-        $campanhas =
-            $this->campanhaModel
-            ->listarPorCliente(
-                $usuario['cliente_id']
-            );
-
+        $clienteId = (int) $usuario['CLI_ID'];
+        $gruposDisponiveis = $this->campanhaModel->gruposDisponiveis();
+        $filtroGrupo = $_GET['grupo'] ?? '';
+        $filtroGrupo = is_string($filtroGrupo) && $gruposDisponiveis ? $filtroGrupo : '';
+        $grupo = str_starts_with($filtroGrupo, 'nome:') ? substr($filtroGrupo, 5) : null;
+        $campanhas = $this->campanhaModel->listarPorCliente($clienteId, $grupo, $filtroGrupo === 'sem');
         $templates =
             $this->templateModel
             ->listarAprovadosParaEnvioPorCliente(
@@ -79,6 +79,9 @@ class CampanhaController extends Controller
             [
                 'titulo' => 'Campanhas',
                 'campanhas' => $campanhas,
+                'gruposDisponiveis' => $gruposDisponiveis,
+                'grupos' => $this->campanhaModel->listarGrupos($clienteId),
+                'filtroGrupo' => $filtroGrupo,
                 'falhasPorCampanha' => $this->campanhaModel->contarFalhasPorCampanha($campanhas, (int) $usuario['CLI_ID']),
                 'templates' => $templates,
                 'camposContato' => $camposContato,
@@ -90,6 +93,37 @@ class CampanhaController extends Controller
                 'metaContaLimite' => $metaContaLimite
             ]
         );
+    }
+
+    private function lerGrupo($valor): ?string
+    {
+        if (!is_string($valor)) {
+            throw new \InvalidArgumentException('Informe um nome válido para o grupo.');
+        }
+        $grupo = trim($valor);
+        if (mb_strlen($grupo) > 80) {
+            throw new \InvalidArgumentException('O nome do grupo deve ter até 80 caracteres.');
+        }
+        return $grupo === '' ? null : $grupo;
+    }
+
+    public function definirGrupo()
+    {
+        $this->validarCsrfPost();
+        $clienteId = (int) Auth::usuario()['CLI_ID'];
+        $id = (int) ($_POST['id'] ?? 0);
+        if (!$this->campanhaModel->gruposDisponiveis() || !$this->campanhaModel->buscarPorCliente($id, $clienteId)) {
+            Session::flash('error', 'Campanha indisponível para edição do grupo.');
+            $this->redirect('campanha');
+        }
+        try {
+            $grupo = $this->lerGrupo($_POST['grupo'] ?? '');
+            $this->campanhaModel->definirGrupo($id, $clienteId, $grupo);
+            Session::flash('success', 'Grupo da campanha atualizado.');
+        } catch (\InvalidArgumentException $e) {
+            Session::flash('error', $e->getMessage());
+        }
+        $this->redirect('campanha/detalhes&id=' . $id);
     }
 
     private function resolverPublicoCampanha(array $usuario, array $template): array
@@ -184,12 +218,19 @@ class CampanhaController extends Controller
             foreach ((new \Models\Conversa())->listarEtiquetas($usuario['CLI_ID']) as $tag) {
                 if (in_array((int) $tag['ETQ_ID'], $etiquetas, true)) $nomes[] = $tag['ETQ_Nome'];
             }
+            $grupo = $this->lerGrupo($_POST['grupo'] ?? '');
+            if ($grupo !== null && !$this->campanhaModel->gruposDisponiveis()) {
+                throw new \InvalidArgumentException('A organização por grupos está indisponível.');
+            }
             $campanhaId = $this->campanhaModel->salvar([
                 'cliente_id'=>$usuario['CLI_ID'], 'template_id'=>$template['TMP_ID'], 'lista_id'=>$listaId,
                 'segmentacao_json'=>json_encode(['lista_id'=>$listaId, 'lista_nome'=>$lista['LST_Nome'] ?? null, 'etiquetas_ids'=>$etiquetas, 'etiquetas_nomes'=>$nomes, 'operador'=>$operador, 'modo_etiquetas'=>$modo], JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR),
                 'nome'=>trim($_POST['nome'] ?? ''), 'descricao'=>trim($_POST['descricao'] ?? ''),
                 'data_agendamento'=>!empty($_POST['data_agendamento']) ? $_POST['data_agendamento'] : date('Y-m-d H:i:s')
             ]);
+            if ($grupo !== null) {
+                $this->campanhaModel->definirGrupo((int) $campanhaId, (int) $usuario['CLI_ID'], $grupo);
+            }
             $variavelModel = new CampanhaVariavel();
             foreach ($mapeamento as $variavel => $campo) $variavelModel->salvar($campanhaId, $variavel, $campo);
             $fila = new FilaEnvio();
@@ -305,6 +346,8 @@ class CampanhaController extends Controller
             [
                 'titulo' => 'Detalhes da Campanha',
                 'campanha' => $campanha,
+                'gruposDisponiveis' => $this->campanhaModel->gruposDisponiveis(),
+                'grupos' => $this->campanhaModel->listarGrupos((int) $usuario['CLI_ID']),
                 'remetenteRegistrado' => (bool) $contasRegistradas,
                 'contasRemetentes' => $contasRemetentes,
                 'dadosRemetentes' => $dadosRemetentes,
@@ -638,6 +681,10 @@ class CampanhaController extends Controller
                     'tamanho' => $campanha['CAM_HeaderMidiaTamanho'],
                 ],
             ]);
+
+            if (($campanha['CAM_Grupo'] ?? null) !== null) {
+                $this->campanhaModel->definirGrupo((int) $novoId, $clienteId, $campanha['CAM_Grupo']);
+            }
 
             $variaveis = new CampanhaVariavel();
             foreach ($variaveis->listarPorCampanha($id) as $variavel) {
