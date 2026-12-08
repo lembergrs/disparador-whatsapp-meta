@@ -38,7 +38,20 @@ class Campanha
         $sql->execute([$grupo, $id, $clienteId]);
     }
 
-    public function listarPorCliente($clienteId, ?string $grupo = null, bool $semGrupo = false)
+    public function arquivamentoDisponivel(): bool
+    {
+        static $disponivel;
+        return $disponivel ??= (bool) $this->db->query("SHOW COLUMNS FROM campanhas LIKE 'CAM_ArquivadaEm'")->fetch();
+    }
+
+    public function definirArquivamento(int $id, int $clienteId, bool $arquivar): void
+    {
+        $valor = $arquivar ? 'COALESCE(CAM_ArquivadaEm, NOW())' : 'NULL';
+        $sql = $this->db->prepare("UPDATE campanhas SET CAM_ArquivadaEm = $valor WHERE CAM_ID = ? AND CLI_ID = ?");
+        $sql->execute([$id, $clienteId]);
+    }
+
+    public function listarPorCliente($clienteId, ?string $grupo = null, bool $semGrupo = false, bool $mostrarArquivadas = false)
     {
         $filtro = '';
         $params = [$clienteId];
@@ -47,6 +60,10 @@ class Campanha
             if (!$semGrupo) {
                 $params[] = $grupo;
             }
+        }
+
+        if (!$mostrarArquivadas && $this->arquivamentoDisponivel()) {
+            $filtro .= ' AND CAM_ArquivadaEm IS NULL';
         }
 
         $sql = $this->db->prepare("SELECT * FROM campanhas WHERE CLI_ID = ? $filtro ORDER BY CAM_ID DESC");
