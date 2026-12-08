@@ -20,7 +20,7 @@ class SegmentacaoDestinatariosService
      * Resolve o público sem modificar contatos, listas ou conversas.
      * A identidade deve vir da sessão autenticada, nunca do formulário.
      */
-    public function resolver(array $usuario, int $metaId, ?int $listaId = null, array $etiquetas = [], string $operador = 'OR'): array
+    public function resolver(array $usuario, int $metaId, ?int $listaId = null, array $etiquetas = [], string $operador = 'OR', string $modo = 'incluir'): array
     {
         $clienteId = (int) ($usuario['CLI_ID'] ?? $usuario['cliente_id'] ?? 0);
         if ($clienteId <= 0 || $metaId <= 0 || !in_array($metaId, Auth::idsContasMetaPermitidas($usuario), true)) {
@@ -31,7 +31,7 @@ class SegmentacaoDestinatariosService
             $responsavel = (int) ($usuario['id'] ?? 0);
             if ($responsavel <= 0) throw new InvalidArgumentException('Usuário inválido.');
         }
-        return $this->resolverEscopo($clienteId, $metaId, $listaId, $etiquetas, $operador, $responsavel);
+        return $this->resolverEscopo($clienteId, $metaId, $listaId, $etiquetas, $operador, $responsavel, $modo);
     }
 
     public static function assinatura(array $numeros): string
@@ -48,9 +48,9 @@ class SegmentacaoDestinatariosService
         return $stmt->fetchAll(PDO::FETCH_ASSOC);
     }
 
-    private function resolverEscopo(int $clienteId, int $metaId, ?int $listaId, array $etiquetas, string $operador, ?int $responsavel): array
+    private function resolverEscopo(int $clienteId, int $metaId, ?int $listaId, array $etiquetas, string $operador, ?int $responsavel, string $modo): array
     {
-        if (!in_array($operador, ['OR', 'AND'], true) || ($listaId !== null && $listaId <= 0)) {
+        if (!in_array($modo, ['incluir', 'excluir'], true) || !in_array($operador, ['OR', 'AND'], true) || ($listaId !== null && $listaId <= 0)) {
             throw new InvalidArgumentException('Critérios de segmentação inválidos.');
         }
         foreach ($etiquetas as $id) {
@@ -61,6 +61,10 @@ class SegmentacaoDestinatariosService
         $etiquetas = array_values(array_unique(array_map('intval', $etiquetas)));
         if ($listaId === null && !$etiquetas) {
             throw new InvalidArgumentException('Selecione uma lista ou etiqueta.');
+        }
+
+        if ($modo === 'excluir' && ($listaId === null || !$etiquetas)) {
+            throw new InvalidArgumentException('Selecione uma lista e as etiquetas que deseja excluir do envio.');
         }
 
         $lista = null;
@@ -79,14 +83,14 @@ class SegmentacaoDestinatariosService
             if (count($validas) !== count($etiquetas)) {
                 throw new InvalidArgumentException('Etiqueta não disponível.');
             }
-            $filtroResponsavel = $responsavel === null ? "" : " AND c.CON_Responsavel_USU_ID = ?";
-            $paramsConversas = array_merge([$clienteId, $metaId], $etiquetas, $responsavel === null ? [] : [$responsavel]);
+            $filtroResponsavel = $responsavel !== null && $modo === 'incluir' ? ' AND c.CON_Responsavel_USU_ID = ?' : '';
+            $paramsConversas = array_merge([$clienteId, $metaId], $etiquetas, $filtroResponsavel === '' ? [] : [$responsavel]);
             $conversas = $this->consultar("SELECT c.CVS_ID, c.CVS_Numero, c.CVS_Nome, e.ETQ_ID FROM conversas c INNER JOIN conversa_etiqueta_vinculos v ON v.CVS_ID = c.CVS_ID INNER JOIN conversa_etiquetas e ON e.ETQ_ID = v.ETQ_ID AND e.CLI_ID = c.CLI_ID WHERE c.CLI_ID = ? AND c.MTA_ID = ? AND c.CVS_Ativo = 'S' AND e.ETQ_Ativo = 'S' AND e.ETQ_ID IN ($in) $filtroResponsavel ORDER BY c.CVS_ID, e.ETQ_ID", $paramsConversas);
             if ($lista === null) {
                 $contatos = $this->consultar("SELECT * FROM contatos WHERE CLI_ID = ? ORDER BY CON_ID", [$clienteId]);
             }
         }
-        return self::consolidar($lista, $conversas, $contatos, $etiquetas, $operador);
+        return self::consolidar($lista, $conversas, $contatos, $etiquetas, $operador, $modo);
     }
 
     private static function numero($valor): string
@@ -99,7 +103,7 @@ class SegmentacaoDestinatariosService
      * Consolidação pura de registros previamente autorizados.
      * CON_ID nulo indica conversa sem cadastro correspondente.
      */
-    public static function consolidar(?array $lista, array $conversas, array $contatos, array $etiquetas, string $operador): array
+    public static function consolidar(?array $lista, array $conversas, array $contatos, array $etiquetas, string $operador, string $modo = 'incluir'): array
     {
         $porNumero = [];
         $bloqueados = [];
@@ -135,7 +139,8 @@ class SegmentacaoDestinatariosService
             if (isset($bloqueados[$numero])) continue;
             $numero = (string) $numero;
             $tags = $classificados[$numero]['etiquetas'] ?? [];
-            if ($etiquetas && (!$tags || ($operador === 'AND' && count($tags) !== count($etiquetas)))) continue;
+            $corresponde = $tags && ($operador === 'OR' || count($tags) === count($etiquetas));
+            if ($etiquetas && ($modo === 'excluir' ? $corresponde : !$corresponde)) continue;
             $resultado[] = $porNumero[$numero] ?? [
                 'numero' => $numero,
                 'contato_id' => null,

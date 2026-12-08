@@ -196,7 +196,7 @@ function dataBR($data)
                     <span>Lista: <?= htmlspecialchars($segmentacao['lista_nome'], ENT_QUOTES, 'UTF-8'); ?></span>
                 <?php } ?>
                 <?php if (!empty($segmentacao['etiquetas_nomes'])) { ?>
-                    <span>Etiquetas: <?= htmlspecialchars(implode(', ', $segmentacao['etiquetas_nomes']), ENT_QUOTES, 'UTF-8'); ?></span>
+                    <span><?= ($segmentacao['modo_etiquetas'] ?? 'incluir') === 'excluir' ? 'Etiquetas excluídas:' : 'Etiquetas incluídas:'; ?> <?= htmlspecialchars(implode(', ', $segmentacao['etiquetas_nomes']), ENT_QUOTES, 'UTF-8'); ?></span>
                     <?php if (count($segmentacao['etiquetas_nomes']) > 1) { ?>
                         <small>(<?= $segmentacao['operador'] === 'AND' ? 'Todas' : 'Qualquer uma'; ?>)</small>
                     <?php } ?>
