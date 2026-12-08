@@ -338,12 +338,20 @@ Nenhuma lista
 </div>
 
 <div class="form-group col-md-6">
-<label>Etiquetas (opcional)</label>
+<label for="etiquetasCampanha">Etiquetas (opcional)</label>
 <select name="etiquetas[]" id="etiquetasCampanha" class="form-control" multiple size="3">
 <?php foreach (($etiquetas ?? []) as $tag) { ?>
 <option value="<?= (int) $tag['ETQ_ID']; ?>"><?= htmlspecialchars($tag['ETQ_Nome'], ENT_QUOTES, 'UTF-8'); ?></option>
 <?php } ?>
 </select>
+<div class="mt-2">
+    <label for="modoEtiquetasCampanha">Como usar as etiquetas</label>
+    <select name="modo_etiquetas" id="modoEtiquetasCampanha" class="form-control form-control-sm" aria-describedby="ajudaModoEtiquetasCampanha">
+        <option value="incluir">Enviar apenas para contatos com as etiquetas selecionadas</option>
+        <option value="excluir">Excluir da lista os contatos com as etiquetas selecionadas</option>
+    </select>
+    <small class="form-text text-muted" id="ajudaModoEtiquetasCampanha">Para enviar apenas às etiquetas, a lista é opcional. Se escolher uma lista, o filtro será aplicado dentro dela.</small>
+</div>
 <div id="operadorCampanhaArea" style="display:none" class="mt-2">
 <select name="operador_etiquetas" class="form-control form-control-sm" aria-label="Correspondência das etiquetas">
 <option value="OR">Qualquer etiqueta selecionada</option>
@@ -454,6 +462,14 @@ document.addEventListener('DOMContentLoaded', function(){
         form.elements.assinatura_publico.value = '';
         botao.disabled = true;
         form.querySelector('#operadorCampanhaArea').style.display = tags.selectedOptions.length > 1 ? '' : 'none';
+        const excluir = form.elements.modo_etiquetas.value === 'excluir';
+        form.querySelector('#ajudaModoEtiquetasCampanha').textContent = excluir
+            ? 'Escolha uma lista e as etiquetas a excluir. Os demais contatos da lista formam o público.'
+            : 'Para enviar apenas às etiquetas, a lista é opcional. Se escolher uma lista, o filtro será aplicado dentro dela.';
+        if (excluir && (!form.lista.value || !tags.selectedOptions.length)) {
+            status.textContent = 'Selecione uma lista e as etiquetas a excluir.';
+            return;
+        }
         if (!form.template.value || (!form.lista.value && !tags.selectedOptions.length)) {
             status.textContent = 'Selecione o template e uma lista ou etiqueta.';
             return;
@@ -474,7 +490,7 @@ document.addEventListener('DOMContentLoaded', function(){
         }
     }
     form.addEventListener('change', function(e){
-        if (['template','lista','etiquetas[]','operador_etiquetas'].includes(e.target.name)) contar();
+        if (['template','lista','etiquetas[]','operador_etiquetas','modo_etiquetas'].includes(e.target.name)) contar();
     });
     form.addEventListener('submit', function(e){
         if (!total.value || Number(total.value) <= 0 || !confirm('Agendar campanha para ' + total.value + ' destinatário(s)?')) e.preventDefault();

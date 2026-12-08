@@ -97,13 +97,14 @@ class CampanhaController extends Controller
         $listaId = (int) ($_POST['lista'] ?? 0);
         $etiquetas = $_POST['etiquetas'] ?? [];
         $operador = $_POST['operador_etiquetas'] ?? 'OR';
-        if (!is_array($etiquetas) || $listaId < 0) {
+        $modo = $_POST['modo_etiquetas'] ?? 'incluir';
+        if (!is_string($modo) || !is_string($operador) || !is_array($etiquetas) || $listaId < 0) {
             throw new \InvalidArgumentException('Segmentação inválida.');
         }
         $publico = (new \Services\SegmentacaoDestinatariosService())->resolver(
-            $usuario, (int) $template['MTA_ID'], $listaId ?: null, $etiquetas, $operador
+            $usuario, (int) $template['MTA_ID'], $listaId ?: null, $etiquetas, $operador, $modo
         );
-        return [$publico, $listaId ?: null, array_values(array_unique(array_map('intval', $etiquetas))), $operador];
+        return [$publico, $listaId ?: null, array_values(array_unique(array_map('intval', $etiquetas))), $operador, $modo];
     }
 
     public function contarDestinatariosAjax()
@@ -135,7 +136,7 @@ class CampanhaController extends Controller
         $db = \Core\Database::getInstance();
         try {
             $db->beginTransaction();
-            [$publico, $listaId, $etiquetas, $operador] = $this->resolverPublicoCampanha($usuario, $template);
+            [$publico, $listaId, $etiquetas, $operador, $modo] = $this->resolverPublicoCampanha($usuario, $template);
             if (!$publico) throw new \InvalidArgumentException('Nenhum destinatário encontrado.');
             if (!isset($_POST['total_confirmado'], $_POST['assinatura_publico']) || (int) $_POST['total_confirmado'] !== count($publico) || !is_string($_POST['assinatura_publico']) || !hash_equals(\Services\SegmentacaoDestinatariosService::assinatura(array_column($publico, 'numero')), $_POST['assinatura_publico'])) {
                 throw new \InvalidArgumentException('O público mudou. Confira a quantidade e tente novamente.');
@@ -185,7 +186,7 @@ class CampanhaController extends Controller
             }
             $campanhaId = $this->campanhaModel->salvar([
                 'cliente_id'=>$usuario['CLI_ID'], 'template_id'=>$template['TMP_ID'], 'lista_id'=>$listaId,
-                'segmentacao_json'=>json_encode(['lista_id'=>$listaId, 'lista_nome'=>$lista['LST_Nome'] ?? null, 'etiquetas_ids'=>$etiquetas, 'etiquetas_nomes'=>$nomes, 'operador'=>$operador], JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR),
+                'segmentacao_json'=>json_encode(['lista_id'=>$listaId, 'lista_nome'=>$lista['LST_Nome'] ?? null, 'etiquetas_ids'=>$etiquetas, 'etiquetas_nomes'=>$nomes, 'operador'=>$operador, 'modo_etiquetas'=>$modo], JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR),
                 'nome'=>trim($_POST['nome'] ?? ''), 'descricao'=>trim($_POST['descricao'] ?? ''),
                 'data_agendamento'=>!empty($_POST['data_agendamento']) ? $_POST['data_agendamento'] : date('Y-m-d H:i:s')
             ]);

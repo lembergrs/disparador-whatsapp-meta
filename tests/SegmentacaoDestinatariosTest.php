@@ -34,4 +34,10 @@ segmentacaoAssert(Segmentacao::consolidar([], $conversas, [], [8], 'OR') === [],
 segmentacaoAssert(Segmentacao::consolidar(null, [], [], [8], 'OR') === [], 'Etiqueta sem conversas não pode ampliar público.');
 segmentacaoAssert(Segmentacao::assinatura(['5541999990000','5541988880000']) === Segmentacao::assinatura(['5541988880000','5541999990000','5541999990000']), 'Assinatura independente da ordem e duplicidade.');
 segmentacaoAssert(Segmentacao::assinatura(['5541999990000','5541988880000']) !== Segmentacao::assinatura(['5541999990000','5541977770000']), 'Substituição com mesmo total deve mudar assinatura.');
+$excluirUma = Segmentacao::consolidar($lista, $conversas, [], [12], 'OR', 'excluir');
+segmentacaoAssert(array_column($excluirUma, 'contato_id') === [2], 'Exclusão deve manter só contatos da lista sem a etiqueta.');
+$excluirQualquer = Segmentacao::consolidar($lista, $conversas, [], [8,12], 'OR', 'excluir');
+segmentacaoAssert($excluirQualquer === [], 'Exclusão por qualquer etiqueta deve poder zerar o público.');
+$excluirTodas = Segmentacao::consolidar($lista, $conversas, [], [8,12], 'AND', 'excluir');
+segmentacaoAssert(array_column($excluirTodas, 'contato_id') === [2], 'Exclusão por todas as etiquetas deve manter quem só tem uma.');
 echo "Segmentacao destinatarios tests passed\n";
