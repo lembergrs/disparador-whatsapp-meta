@@ -101,6 +101,25 @@ style="display:none;"
 
         </button>
 
+        <?php if ($gruposDisponiveis) { ?>
+            <form class="form-inline mt-2" method="get" action="<?= BASE_URL; ?>/index.php">
+                <input type="hidden" name="url" value="campanha">
+                <label for="filtroGrupoCampanha" class="mr-2">Grupo</label>
+                <select class="form-control mr-2" name="grupo" id="filtroGrupoCampanha">
+                    <option value="">Todos os grupos</option>
+                    <option value="sem" <?= $filtroGrupo === 'sem' ? 'selected' : ''; ?>>Sem grupo</option>
+                    <?php foreach ($grupos as $grupo) {
+                        $opcao = 'nome:' . $grupo;
+                    ?>
+                        <option value="<?= htmlspecialchars($opcao, ENT_QUOTES, 'UTF-8'); ?>" <?= $filtroGrupo === $opcao ? 'selected' : ''; ?>>
+                            <?= htmlspecialchars($grupo, ENT_QUOTES, 'UTF-8'); ?>
+                        </option>
+                    <?php } ?>
+                </select>
+                <button type="submit" class="btn btn-outline-secondary">Filtrar</button>
+            </form>
+        <?php } ?>
+
     </div>
 
     <div class="card-body">
@@ -116,6 +135,7 @@ style="display:none;"
 
                     <th>ID</th>
                     <th>Nome</th>
+                    <?php if ($gruposDisponiveis) { ?><th>Grupo</th><?php } ?>
                     <th>Status</th>
                     <th>Contatos</th>
                     <th>Aceitas para processamento</th>
@@ -139,6 +159,10 @@ style="display:none;"
                 <td>
                     <?= $campanha['CAM_Nome']; ?>
                 </td>
+
+                <?php if ($gruposDisponiveis) { ?>
+                    <td><?= htmlspecialchars($campanha['CAM_Grupo'] ?? 'Sem grupo', ENT_QUOTES, 'UTF-8'); ?></td>
+                <?php } ?>
 
                 <td>
 
@@ -260,6 +284,17 @@ required
 >
 
 </div>
+
+<?php if ($gruposDisponiveis) { ?>
+    <div class="form-group">
+        <label for="grupoNovaCampanha">Grupo <small class="text-muted">(opcional)</small></label>
+        <input type="text" name="grupo" id="grupoNovaCampanha" list="gruposNovaCampanha" class="form-control" maxlength="80">
+        <datalist id="gruposNovaCampanha">
+            <?php foreach ($grupos as $grupo) { ?><option value="<?= htmlspecialchars($grupo, ENT_QUOTES, 'UTF-8'); ?>"><?php } ?>
+        </datalist>
+        <small class="form-text text-muted">Escolha um grupo existente ou digite um nome para criar outro.</small>
+    </div>
+<?php } ?>
 
 <div class="form-group">
 

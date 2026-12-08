@@ -16,27 +16,42 @@ class Campanha
             Database::getInstance();
     }
 
-    public function listarPorCliente($clienteId)
+    public function gruposDisponiveis(): bool
     {
-        $sql = $this->db->prepare("
+        static $disponivel;
+        return $disponivel ??= (bool) $this->db->query("SHOW COLUMNS FROM campanhas LIKE 'CAM_Grupo'")->fetch();
+    }
 
-            SELECT *
+    public function listarGrupos(int $clienteId): array
+    {
+        if (!$this->gruposDisponiveis()) {
+            return [];
+        }
+        $sql = $this->db->prepare('SELECT DISTINCT CAM_Grupo FROM campanhas WHERE CLI_ID = ? AND CAM_Grupo IS NOT NULL ORDER BY CAM_Grupo');
+        $sql->execute([$clienteId]);
+        return $sql->fetchAll(PDO::FETCH_COLUMN);
+    }
 
-            FROM campanhas
+    public function definirGrupo(int $id, int $clienteId, ?string $grupo): void
+    {
+        $sql = $this->db->prepare('UPDATE campanhas SET CAM_Grupo = ? WHERE CAM_ID = ? AND CLI_ID = ?');
+        $sql->execute([$grupo, $id, $clienteId]);
+    }
 
-            WHERE CLI_ID = ?
+    public function listarPorCliente($clienteId, ?string $grupo = null, bool $semGrupo = false)
+    {
+        $filtro = '';
+        $params = [$clienteId];
+        if (($semGrupo || $grupo !== null) && $this->gruposDisponiveis()) {
+            $filtro = $semGrupo ? 'AND CAM_Grupo IS NULL' : 'AND CAM_Grupo = ?';
+            if (!$semGrupo) {
+                $params[] = $grupo;
+            }
+        }
 
-            ORDER BY CAM_ID DESC
-
-        ");
-
-        $sql->execute([
-            $clienteId
-        ]);
-
-        return $sql->fetchAll(
-            PDO::FETCH_ASSOC
-        );
+        $sql = $this->db->prepare("SELECT * FROM campanhas WHERE CLI_ID = ? $filtro ORDER BY CAM_ID DESC");
+        $sql->execute($params);
+        return $sql->fetchAll(PDO::FETCH_ASSOC);
     }
 
     public function contarFalhasPorCampanha(array $campanhas, int $clienteId): array
