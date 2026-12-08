@@ -401,28 +401,40 @@ data-target="#modalReagendar"
                 </div>
                 <div class="modal-body">
                     <p>Uma nova campanha será criada com o mesmo template e número de envio.</p>
+                    <input type="hidden" name="telefones_removidos" value="">
                     <?php if ($reenvio['etiquetas']) { ?>
                         <fieldset class="mb-3">
-                            <legend class="h6">Excluir contatos com estas etiquetas</legend>
+                            <legend class="h6">Filtrar por etiquetas</legend>
+                            <label for="modoEtiquetasReenvio">Como usar as etiquetas</label>
+                            <select id="modoEtiquetasReenvio" name="modo_etiquetas" class="form-control mb-2">
+                                <option value="excluir">Excluir contatos com as etiquetas selecionadas</option>
+                                <option value="incluir">Reenviar apenas para contatos com as etiquetas selecionadas</option>
+                            </select>
                             <div class="border rounded p-2 overflow-auto" style="max-height: 9rem">
                                 <?php foreach ($reenvio['etiquetas'] as $etiqueta) { ?>
                                     <label class="mr-3 mb-1">
-                                        <input type="checkbox" name="excluir_etiquetas[]" value="<?= (int) $etiqueta['ETQ_ID']; ?>">
+                                        <input type="checkbox" name="etiquetas_reenvio[]" value="<?= (int) $etiqueta['ETQ_ID']; ?>">
                                         <?= htmlspecialchars($etiqueta['ETQ_Nome'], ENT_QUOTES, 'UTF-8'); ?>
                                     </label>
                                 <?php } ?>
                             </div>
-                            <small class="form-text text-muted">Ficam fora do reenvio os contatos com qualquer etiqueta selecionada na conversa deste número de envio.</small>
+                            <small class="form-text text-muted">Considera contatos com qualquer uma das etiquetas selecionadas nas conversas do número de envio.</small>
                         </fieldset>
+                    <?php } else { ?>
+                        <p class="text-muted">Nenhuma etiqueta ativa. Você pode criar etiquetas na Central de Conversas.</p>
                     <?php } ?>
                     <h5 class="h6">Destinatários do reenvio <span aria-live="polite">(<span id="totalReenvioFalhas"><?= count($reenvio['destinatarios']); ?></span>)</span></h5>
+                    <p class="small text-muted mb-2">Desmarque quem deve ficar fora do reenvio.</p>
                     <p id="reenvioFalhasVazio" class="text-muted" hidden>Nenhum destinatário com os filtros selecionados.</p>
                     <div class="border rounded overflow-auto mb-3" style="max-height: 13rem" id="listaReenvioFalhas">
                         <ul class="list-group list-group-flush">
                             <?php foreach ($reenvio['destinatarios'] as $telefone => $contatoId) { ?>
                                 <li class="list-group-item py-1" data-etiquetas="<?= htmlspecialchars(implode(',', $reenvio['mapa_etiquetas'][$telefone] ?? []), ENT_QUOTES, 'UTF-8'); ?>">
-                                    <?= htmlspecialchars(($reenvio['nomes'][$contatoId] ?? '') ?: 'Contato sem nome', ENT_QUOTES, 'UTF-8'); ?>
-                                    <span class="text-muted ml-2"><?= htmlspecialchars((string) $telefone, ENT_QUOTES, 'UTF-8'); ?></span>
+                                    <label class="mb-0">
+                                        <input type="checkbox" class="mr-2 js-contato-reenvio" checked value="<?= htmlspecialchars((string) $telefone, ENT_QUOTES, 'UTF-8'); ?>">
+                                        <?= htmlspecialchars(($reenvio['nomes'][$contatoId] ?? '') ?: 'Contato sem nome', ENT_QUOTES, 'UTF-8'); ?>
+                                        <span class="text-muted ml-2"><?= htmlspecialchars((string) $telefone, ENT_QUOTES, 'UTF-8'); ?></span>
+                                    </label>
                                 </li>
                             <?php } ?>
                         </ul>
@@ -554,18 +566,36 @@ Confirmar Reagendamento
 
 $(document).ready(function(){
 
-    $('#formReenviarFalhas').on('change', 'input[name="excluir_etiquetas[]"]', function(){
+    $('#formReenviarFalhas').on('change', 'input[type="checkbox"], select', function(){
         const formulario = this.form;
-        const selecionadas = new Set(Array.from(formulario.querySelectorAll('input[name="excluir_etiquetas[]"]:checked'), campo => campo.value));
+        const modo = formulario.elements.modo_etiquetas?.value || 'excluir';
+        const selecionadas = new Set(Array.from(formulario.querySelectorAll('input[name="etiquetas_reenvio[]"]:checked'), campo => campo.value));
+        const removidos = [];
         let total = 0;
+        let visiveis = 0;
         formulario.querySelectorAll('[data-etiquetas]').forEach(function(linha){
-            linha.hidden = linha.dataset.etiquetas.split(',').some(etiqueta => selecionadas.has(etiqueta));
-            if (!linha.hidden) total++;
+            const contato = linha.querySelector('.js-contato-reenvio');
+            const marcada = linha.dataset.etiquetas.split(',').some(etiqueta => selecionadas.has(etiqueta));
+            linha.hidden = modo === 'incluir' ? !marcada : marcada;
+            if (!contato.checked) removidos.push(contato.value);
+            if (!linha.hidden) {
+                visiveis++;
+                if (contato.checked) total++;
+            }
         });
+        formulario.elements.telefones_removidos.value = removidos.join(',');
         document.getElementById('totalReenvioFalhas').textContent = total;
-        document.getElementById('listaReenvioFalhas').hidden = total === 0;
-        document.getElementById('reenvioFalhasVazio').hidden = total > 0;
+        document.getElementById('listaReenvioFalhas').hidden = visiveis === 0;
+        const aviso = document.getElementById('reenvioFalhasVazio');
+        aviso.hidden = total > 0;
+        aviso.textContent = modo === 'incluir' && selecionadas.size === 0
+            ? 'Selecione pelo menos uma etiqueta para incluir os contatos.'
+            : 'Nenhum destinatário selecionado para o reenvio.';
         document.getElementById('confirmarReenvioFalhas').disabled = total === 0;
+    });
+
+    $('#modalReenviarFalhas').on('show.bs.modal', function(){
+        $(this).find('.js-contato-reenvio').first().trigger('change');
     });
 
     $('#modalFalhaCampanha').on('show.bs.modal', function(event){
