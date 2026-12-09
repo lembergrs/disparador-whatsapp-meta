@@ -443,6 +443,13 @@ class ConversaController extends Controller
         $responsavel =
             $_GET['responsavel'] ?? '';
 
+        $cursorId = filter_var($_GET['antes_id'] ?? null, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+        $cursorData = $_GET['antes_data'] ?? '';
+        $cursor = $cursorId && is_string($cursorData)
+            && ($cursorData === '' || preg_match('/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}(?:\.\d{1,6})?$/D', $cursorData))
+            ? ['id' => $cursorId, 'data' => $cursorData]
+            : null;
+
         $conversas =
             $this->conversaModel->listarConversas(
                 $usuario['CLI_ID'],
@@ -450,8 +457,9 @@ class ConversaController extends Controller
                 $status,
                 $etiqueta,
                 $usuario,
-                $this->responsavelPermitido($usuario, $_GET['responsavel'] ?? ''),
-                $_GET['manter_aberta'] ?? null
+                $this->responsavelPermitido($usuario, $responsavel),
+                $_GET['manter_aberta'] ?? null,
+                $cursor
             );
 
         $podeAtribuirConversa =
