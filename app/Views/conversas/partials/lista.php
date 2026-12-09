@@ -34,6 +34,12 @@ if(!function_exists('formatarNumeroBR')){
 
 ?>
 
+<?php
+$temMaisConversas = count($conversas) > 100;
+$conversas = array_slice($conversas, 0, 100);
+$ultimaConversa = end($conversas);
+?>
+
 <?php foreach($conversas as $conversa){ ?>
 
 <?php
@@ -182,4 +188,12 @@ title="<?= htmlspecialchars($ultimaMensagemExibicao, ENT_QUOTES, 'UTF-8'); ?>"
 
 </a>
 
+<?php } ?>
+
+<?php if($temMaisConversas){ ?>
+    <button type="button" class="btn btn-link btn-block py-2 carregar-mais-conversas"
+            data-id="<?= (int) $ultimaConversa['CVS_ID']; ?>"
+            data-data="<?= htmlspecialchars($ultimaConversa['CVS_DataUltimaMensagem'] ?? '', ENT_QUOTES, 'UTF-8'); ?>">
+        Carregar mais
+    </button>
 <?php } ?>

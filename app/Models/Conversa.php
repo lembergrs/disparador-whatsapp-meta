@@ -432,7 +432,8 @@ class Conversa
         $etiqueta = '',
         $usuario = null,
         $responsavel = '',
-        $manterConversaId = null
+        $manterConversaId = null,
+        ?array $cursor = null
     )
     {
         $where = [];
@@ -530,6 +531,22 @@ class Conversa
             $params[] = $etiqueta;
         }
 
+        $paginada = $busca !== '' || in_array($status, ['L', 'N'], true) || $etiqueta > 0
+            || $responsavel === 'sem' || (int) $responsavel > 0;
+        $limite = $paginada ? 101 : 100;
+
+        if($paginada && $cursor !== null){
+            if($cursor['data'] === ''){
+                $where[] = '(c.CVS_DataUltimaMensagem IS NULL AND c.CVS_ID < ?)';
+            }else{
+                $where[] = '(c.CVS_DataUltimaMensagem < ? OR c.CVS_DataUltimaMensagem IS NULL
+                    OR (c.CVS_DataUltimaMensagem = ? AND c.CVS_ID < ?))';
+                $params[] = $cursor['data'];
+                $params[] = $cursor['data'];
+            }
+            $params[] = $cursor['id'];
+        }
+
         $sql = "
             SELECT
                 c.*,
@@ -569,9 +586,9 @@ class Conversa
 
             GROUP BY c.CVS_ID, a.MTA_Nome, a.MTA_NumeroTelefone
 
-            ORDER BY c.CVS_DataUltimaMensagem DESC
+            ORDER BY c.CVS_DataUltimaMensagem DESC, c.CVS_ID DESC
 
-            LIMIT 100
+            LIMIT $limite
         ";
 
         $query = $this->db->prepare($sql);

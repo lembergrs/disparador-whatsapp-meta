@@ -734,44 +734,67 @@ document.addEventListener('DOMContentLoaded', function(){
         acompanharFimMensagens = mensagensPertoDoFinal(this);
     });
 
-    let atualizandoListaConversas = false;
+    let requisicaoListaConversas = null;
+    let listaConversasExpandida = false;
     let atualizandoMensagens = false;
 
-    function atualizarListaConversas(forcar)
+    function atualizarListaConversas(forcar, botaoMais = $())
     {
         const lista = $('#listaConversas');
+        const carregarMais = botaoMais.length > 0;
 
-        if(atualizandoListaConversas && !forcar){
-            return;
+        if(requisicaoListaConversas){
+            if(!forcar){
+                return;
+            }
+            requisicaoListaConversas.abort();
         }
 
         const scrollAtual = lista.scrollTop();
-        const buscaSolicitada = filtroBusca;
-        atualizandoListaConversas = true;
+        botaoMais.prop('disabled', true).text('Carregando…');
 
-        $.ajax({
-            url:
-                urlBase
-                + 'conversa/ajaxLista'
-                + '&id=' + conversaAberta
-                + '&manter_aberta=' + encodeURIComponent(conversaAberta || '')
-                + '&busca=' + encodeURIComponent(buscaSolicitada)
-                + '&status=' + encodeURIComponent(filtroStatus)
-                + '&etiqueta=' + encodeURIComponent(filtroEtiqueta)
-                + '&responsavel=' + encodeURIComponent(filtroResponsavel),
+        requisicaoListaConversas = $.ajax({
+            url: urlBase + 'conversa/ajaxLista',
+            data: {
+                id: conversaAberta,
+                manter_aberta: conversaAberta || '',
+                busca: filtroBusca,
+                status: filtroStatus,
+                etiqueta: filtroEtiqueta,
+                responsavel: filtroResponsavel,
+                antes_id: botaoMais.attr('data-id'),
+                antes_data: botaoMais.attr('data-data')
+            },
             method: 'GET'
         }).done(function(html){
-            if(buscaSolicitada === filtroBusca){
+            if(carregarMais){
+                const idsExibidos = new Set(lista.find('.item-conversa').map(function(){
+                    return this.dataset.id;
+                }).get());
+                const itens = $(html).filter(function(){
+                    return !this.matches?.('.item-conversa') || !idsExibidos.has(this.dataset.id);
+                });
+                botaoMais.remove();
+                lista.append(itens);
+                listaConversasExpandida = true;
+            }else{
                 lista.html(html);
-                lista.scrollTop(scrollAtual);
+                listaConversasExpandida = false;
+            }
+            lista.scrollTop(scrollAtual);
+        }).fail(function(xhr, status){
+            if(carregarMais && status !== 'abort'){
+                botaoMais.text('Tentar carregar mais');
             }
         }).always(function(){
-            atualizandoListaConversas = false;
-            if(buscaSolicitada !== filtroBusca){
-                atualizarListaConversas(false);
-            }
+            requisicaoListaConversas = null;
+            botaoMais.prop('disabled', false);
         });
     }
+
+    $('#listaConversas').on('click', '.carregar-mais-conversas', function(){
+        atualizarListaConversas(false, $(this));
+    });
 
     function atualizarMensagens(marcarLida, forcar)
     {
@@ -943,7 +966,9 @@ document.addEventListener('DOMContentLoaded', function(){
                     ultimaAtualizacaoConversas =
                         retorno.ultima;
 
-                    atualizarListaConversas(false);
+                    if(!listaConversasExpandida && !$('#listaConversas .carregar-mais-conversas:disabled').length){
+                        atualizarListaConversas(false);
+                    }
 
                     if(conversaAberta != ''){
                         atualizarMensagens('N', false);
@@ -1030,7 +1055,7 @@ document.addEventListener('DOMContentLoaded', function(){
             filtroBusca =
                 $('#filtroBusca').val() || '';
 
-            atualizarListaConversas(false);
+            atualizarListaConversas(true);
 
         }, 300);
 
@@ -1041,7 +1066,7 @@ document.addEventListener('DOMContentLoaded', function(){
         filtroStatus =
             $(this).val() || '';
 
-        atualizarListaConversas(false);
+        atualizarListaConversas(true);
 
     });
 
@@ -1050,7 +1075,7 @@ document.addEventListener('DOMContentLoaded', function(){
         filtroEtiqueta =
             $(this).val() || '';
 
-        atualizarListaConversas(false);
+        atualizarListaConversas(true);
 
     });
 
@@ -1059,7 +1084,7 @@ document.addEventListener('DOMContentLoaded', function(){
         filtroResponsavel =
             $(this).val() || '';
 
-        atualizarListaConversas(false);
+        atualizarListaConversas(true);
 
     });
 
