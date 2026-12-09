@@ -111,7 +111,8 @@ function formatarNumeroBR($numero)
                     type="text"
                     id="filtroBusca"
                     class="form-control form-control-sm mb-2"
-                    placeholder="Buscar nome ou telefone..."
+                    placeholder="Buscar nome, telefone ou texto da conversa..."
+                    aria-label="Buscar nome, telefone ou texto da conversa"
                     value="<?= htmlspecialchars($busca ?? '', ENT_QUOTES, 'UTF-8'); ?>"
                     autocomplete="off"
                 >
@@ -745,6 +746,7 @@ document.addEventListener('DOMContentLoaded', function(){
         }
 
         const scrollAtual = lista.scrollTop();
+        const buscaSolicitada = filtroBusca;
         atualizandoListaConversas = true;
 
         $.ajax({
@@ -753,16 +755,21 @@ document.addEventListener('DOMContentLoaded', function(){
                 + 'conversa/ajaxLista'
                 + '&id=' + conversaAberta
                 + '&manter_aberta=' + encodeURIComponent(conversaAberta || '')
-                + '&busca=' + encodeURIComponent(filtroBusca)
+                + '&busca=' + encodeURIComponent(buscaSolicitada)
                 + '&status=' + encodeURIComponent(filtroStatus)
                 + '&etiqueta=' + encodeURIComponent(filtroEtiqueta)
                 + '&responsavel=' + encodeURIComponent(filtroResponsavel),
             method: 'GET'
         }).done(function(html){
-            lista.html(html);
-            lista.scrollTop(scrollAtual);
+            if(buscaSolicitada === filtroBusca){
+                lista.html(html);
+                lista.scrollTop(scrollAtual);
+            }
         }).always(function(){
             atualizandoListaConversas = false;
+            if(buscaSolicitada !== filtroBusca){
+                atualizarListaConversas(false);
+            }
         });
     }
 
@@ -1014,7 +1021,7 @@ document.addEventListener('DOMContentLoaded', function(){
     iniciarAtualizacaoAutomatica();
     
 
-    $('#filtroBusca').on('keyup', function(){
+    $('#filtroBusca').on('input', function(){
 
         clearTimeout(timerBusca);
 

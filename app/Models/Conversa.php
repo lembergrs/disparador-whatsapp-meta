@@ -453,32 +453,34 @@ class Conversa
         $responsavel = trim((string) $responsavel);
         $manterConversaId = (int) $manterConversaId;
 
-        if($busca != ''){
+        if($busca !== ''){
+            $trecho = '%' . strtr($busca, ['!' => '!!', '%' => '!%', '_' => '!_']) . '%';
+            $criterios = ["c.CVS_Nome LIKE ? ESCAPE '!'"];
+            $params[] = $trecho;
 
-            $buscaNumerica =
-                preg_replace('/\D/', '', $busca);
-
-            if($buscaNumerica != ''){
-                $variantesBusca = TelefoneService::variantes($buscaNumerica);
-
-                $where[] = "
-                    (
-                        c.CVS_Nome LIKE ?
-                        OR c.CVS_Numero LIKE ?
-                        OR c.CVS_NumeroNormalizado IN (" . implode(',', array_fill(0, count($variantesBusca), '?')) . ")
-                    )
-                ";
-
-                $params[] = '%' . $busca . '%';
+            $buscaNumerica = TelefoneService::somenteDigitos($busca);
+            if($buscaNumerica !== ''){
+                $criterios[] = 'c.CVS_Numero LIKE ?';
                 $params[] = '%' . $buscaNumerica . '%';
-                foreach($variantesBusca as $variante){ $params[] = $variante; }
 
-            }else{
-
-                $where[] = "c.CVS_Nome LIKE ?";
-                $params[] = '%' . $busca . '%';
-
+                $variantesBusca = TelefoneService::variantes($buscaNumerica);
+                if($variantesBusca){
+                    $placeholders = implode(',', array_fill(0, count($variantesBusca), '?'));
+                    $criterios[] = "c.CVS_NumeroNormalizado IN ($placeholders)";
+                    foreach($variantesBusca as $variante){
+                        $params[] = $variante;
+                    }
+                }
             }
+
+            $criterios[] = "EXISTS (
+                SELECT 1
+                FROM conversa_mensagens m
+                WHERE m.CVS_ID = c.CVS_ID
+                  AND m.MSG_Texto LIKE ? ESCAPE '!'
+            )";
+            $params[] = $trecho;
+            $where[] = '(' . implode(' OR ', $criterios) . ')';
         }
 
         if($status == 'N'){
