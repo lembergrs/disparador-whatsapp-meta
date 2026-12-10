@@ -1177,8 +1177,15 @@ class ConversaController extends Controller
                 $etiquetas
             );
 
+        $etiquetasSalvas = $ok
+            ? $this->conversaModel->etiquetasDaConversa($id, $usuario['CLI_ID'])
+            : [];
+
         echo json_encode([
-            'sucesso' => $ok
+            'sucesso' => $ok,
+            'etiquetas' => array_map(static function(array $etiqueta): array {
+                return ['nome' => $etiqueta['ETQ_Nome'], 'cor' => $etiqueta['ETQ_Cor']];
+            }, $etiquetasSalvas)
         ]);
     }
 

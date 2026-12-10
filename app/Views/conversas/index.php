@@ -1425,18 +1425,29 @@ document.addEventListener('DOMContentLoaded', function(){
 
         e.preventDefault();
 
+        const form = $(this);
+        const conversaId = Number(form.find('[name="conversa_id"]').val());
+
         $.post(
 
             urlBase + 'conversa/salvarEtiquetasAjax',
 
-            $(this).serialize(),
+            form.serialize(),
 
             function(retorno){
 
                 if(retorno.sucesso){
 
+                    const etiquetas = retorno.etiquetas;
+                    const selos = $('#listaConversas .item-conversa[data-id="' + conversaId + '"] .conversa-lista-etiquetas');
+                    selos.empty().toggleClass('d-none', !etiquetas.length).toggleClass('mt-1', etiquetas.length > 0);
+
+                    etiquetas.forEach(function(etiqueta){
+                        const cor = /^[a-z]+$/.test(etiqueta.cor) ? etiqueta.cor : 'secondary';
+                        $('<span>').addClass('badge badge-' + cor + ' mr-1').text(etiqueta.nome).appendTo(selos);
+                    });
+
                     $('#modalEtiquetas').modal('hide');
-                    atualizarListaConversas(false);
 
                 }else{
 
