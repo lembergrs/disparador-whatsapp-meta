@@ -1428,12 +1428,17 @@ class DisparoController extends Controller
         if (!is_array($etiquetas) || $listaId < 0) {
             throw new \Exception('Segmentação inválida.');
         }
+        $modo = $_POST['modo_etiquetas'] ?? '';
+        if ($etiquetas && !in_array($modo, ['incluir', 'excluir'], true)) {
+            throw new \InvalidArgumentException('Selecione como usar as etiquetas.');
+        }
+        $modo = $etiquetas ? $modo : 'incluir';
         if (!$listaId && !$etiquetas) return ['selecionado'=>false, 'numeros'=>[]];
         if (($usuario['nivel'] ?? '') === 'admin') {
             throw new \Exception('Segmentação disponível apenas no acesso do cliente.');
         }
         $publico = (new \Services\SegmentacaoDestinatariosService())->resolver(
-            $usuario, $metaId, $listaId ?: null, $etiquetas, $_POST['operador_etiquetas'] ?? 'OR'
+            $usuario, $metaId, $listaId ?: null, $etiquetas, $_POST['operador_etiquetas'] ?? 'OR', $modo
         );
         $numeros = [];
         foreach ($publico as $item) {
