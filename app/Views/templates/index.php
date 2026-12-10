@@ -220,7 +220,7 @@ Novo Template
 
 <table
 id="tabelaTemplates"
-class="table table-bordered table-striped table-hover datatable"
+class="table table-bordered table-striped table-hover"
 >
 
 <thead>
@@ -851,20 +851,37 @@ $(document).ready(function(){
         window.location.href = url.toString();
     });
 
-    if (
-        $('#tabelaTemplates').length &&
-        $.fn.DataTable &&
-        !$.fn.DataTable.isDataTable('#tabelaTemplates')
-    ) {
+    const tabela = $('#tabelaTemplates');
+    if (tabela.length && $.fn.DataTable && !$.fn.DataTable.isDataTable(tabela)) {
+        const chave = 'disparador.templates.registrosPorPagina';
+        const tamanhos = [10, 25, 50, 100];
+        let tamanho = tamanhos[0];
 
-        $('#tabelaTemplates').DataTable({
-            language: {
-                url:
-                'https://cdn.datatables.net/plug-ins/1.13.4/i18n/pt-BR.json'
-            },
-            order: [[0, 'asc']]
+        try {
+            const salvo = Number(sessionStorage.getItem(chave));
+            if (tamanhos.includes(salvo)) {
+                tamanho = salvo;
+            }
+        } catch (erro) {
+            // A tabela continua disponível quando o navegador bloqueia o armazenamento.
+        }
+
+        tabela.on('length.dt', function(evento, configuracao, quantidade){
+            try {
+                sessionStorage.setItem(chave, quantidade);
+            } catch (erro) {
+                // A seleção ainda vale para a tabela aberta.
+            }
         });
 
+        tabela.DataTable({
+            language: {
+                url: 'https://cdn.datatables.net/plug-ins/1.13.4/i18n/pt-BR.json'
+            },
+            lengthMenu: tamanhos,
+            pageLength: tamanho,
+            order: [[0, 'asc']]
+        });
     }
 
 });
