@@ -1262,6 +1262,7 @@ $(document).ready(function(){
             meta: $('#meta').val(),
             lista_id: $('#listaContatosDisparo').val() || '',
             etiquetas_json: JSON.stringify(etiquetasSelecionadasDisparo()),
+            modo_etiquetas: $('#modoEtiquetasDisparo').val() || '',
             operador_etiquetas: $('#operadorEtiquetasDisparo').val() || 'OR',
             destinos_json: JSON.stringify(parseDestinosDisparo().destinos.map(d => ({numero: d.numero})))
         };
@@ -1281,6 +1282,10 @@ $(document).ready(function(){
             return;
         }
         const dados = dadosSegmentacaoDisparo();
+        if (etiquetasSelecionadasDisparo().length && !dados.modo_etiquetas) {
+            $('#contadorNumerosDestino').text('Selecione como usar as etiquetas.');
+            return;
+        }
         const chave = JSON.stringify(dados);
         $('#contadorNumerosDestino').text('Calculando destinatários...');
         $.ajax({
@@ -1642,7 +1647,7 @@ $(document).ready(function(){
         agendarAtualizacaoContadorNumerosDestinoDisparo();
     });
 
-    $(document).on('change', '#listaContatosDisparo, #etiquetasDisparo, #operadorEtiquetasDisparo, #meta, #template', function(){
+    $(document).on('change', '#listaContatosDisparo, #etiquetasDisparo, #operadorEtiquetasDisparo, #modoEtiquetasDisparo, #meta, #template', function(){
         atualizarContadorNumerosDestinoDisparo();
     });
 
@@ -2397,6 +2402,7 @@ $(document).ready(function(){
         formDataLote.append('template', $('#template').val());
         formDataLote.append('lista_id', listaSelecionadaId);
         formDataLote.append('etiquetas_json', JSON.stringify(etiquetasSelecionadasDisparo()));
+        formDataLote.append('modo_etiquetas', $('#modoEtiquetasDisparo').val() || '');
         formDataLote.append('operador_etiquetas', $('#operadorEtiquetasDisparo').val() || 'OR');
         formDataLote.append('total_confirmado', totalConfirmado);
         formDataLote.append('assinatura_publico', contagemPublicoDisparo.assinatura);

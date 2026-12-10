@@ -160,10 +160,14 @@ class CampanhaController extends Controller
         $listaId = (int) ($_POST['lista'] ?? 0);
         $etiquetas = $_POST['etiquetas'] ?? [];
         $operador = $_POST['operador_etiquetas'] ?? 'OR';
-        $modo = $_POST['modo_etiquetas'] ?? 'incluir';
+        $modo = $_POST['modo_etiquetas'] ?? '';
         if (!is_string($modo) || !is_string($operador) || !is_array($etiquetas) || $listaId < 0) {
             throw new \InvalidArgumentException('Segmentação inválida.');
         }
+        if ($etiquetas && $modo === '') {
+            throw new \InvalidArgumentException('Selecione como usar as etiquetas.');
+        }
+        $modo = $etiquetas ? $modo : 'incluir';
         $publico = (new \Services\SegmentacaoDestinatariosService())->resolver(
             $usuario, (int) $template['MTA_ID'], $listaId ?: null, $etiquetas, $operador, $modo
         );

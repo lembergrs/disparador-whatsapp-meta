@@ -405,6 +405,7 @@ Nenhuma lista
 <div class="mt-2">
     <label for="modoEtiquetasCampanha">Como usar as etiquetas</label>
     <select name="modo_etiquetas" id="modoEtiquetasCampanha" class="form-control form-control-sm" aria-describedby="ajudaModoEtiquetasCampanha">
+        <option value="">Selecione</option>
         <option value="incluir">Enviar apenas para contatos com as etiquetas selecionadas</option>
         <option value="excluir">Excluir da lista os contatos com as etiquetas selecionadas</option>
     </select>
@@ -520,7 +521,16 @@ document.addEventListener('DOMContentLoaded', function(){
         form.elements.assinatura_publico.value = '';
         botao.disabled = true;
         form.querySelector('#operadorCampanhaArea').style.display = tags.selectedOptions.length > 1 ? '' : 'none';
-        const excluir = form.elements.modo_etiquetas.value === 'excluir';
+        const modo = form.elements.modo_etiquetas;
+        const temEtiquetas = tags.selectedOptions.length > 0;
+        modo.required = temEtiquetas;
+        modo.disabled = !temEtiquetas;
+        if (!temEtiquetas) modo.value = '';
+        const excluir = modo.value === 'excluir';
+        if (temEtiquetas && !modo.value) {
+            status.textContent = 'Selecione como usar as etiquetas.';
+            return;
+        }
         form.querySelector('#ajudaModoEtiquetasCampanha').textContent = excluir
             ? 'Escolha uma lista e as etiquetas a excluir. Os demais contatos da lista formam o público.'
             : 'Para enviar apenas às etiquetas, a lista é opcional. Se escolher uma lista, o filtro será aplicado dentro dela.';
