@@ -158,9 +158,8 @@ title="<?= htmlspecialchars($ultimaMensagemExibicao, ENT_QUOTES, 'UTF-8'); ?>"
     <?= htmlspecialchars(($conversa['ContaMetaNumero'] ?? '') ?: 'Número indisponível', ENT_QUOTES, 'UTF-8'); ?>
 </small>
 
-<?php if(!empty($conversa['Etiquetas'])){ ?>
-
-    <div class="mt-1">
+<div class="conversa-lista-etiquetas <?= empty($conversa['Etiquetas']) ? 'd-none' : 'mt-1'; ?>">
+    <?php if(!empty($conversa['Etiquetas'])){ ?>
         <?php foreach(explode('|', $conversa['Etiquetas']) as $etiquetaTexto){ ?>
 
             <?php
@@ -178,9 +177,8 @@ title="<?= htmlspecialchars($ultimaMensagemExibicao, ENT_QUOTES, 'UTF-8'); ?>"
             <?php } ?>
 
         <?php } ?>
-    </div>
-
-<?php } ?>
+    <?php } ?>
+</div>
 
 <small class="conversa-ultima-mensagem <?= $ativa ? 'text-white' : 'text-muted'; ?>">
     <?= htmlspecialchars($ultimaMensagemExibicao, ENT_QUOTES, 'UTF-8'); ?>
