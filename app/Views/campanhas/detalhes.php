@@ -53,6 +53,11 @@ function dataBR($data)
         <h3 class="card-title">
             <i class="fas fa-bullhorn"></i>
             <?= htmlspecialchars($campanha['CAM_Nome'], ENT_QUOTES, 'UTF-8'); ?>
+            <button type="button" class="btn btn-link btn-sm py-0 ml-1 align-baseline"
+                    data-toggle="modal" data-target="#modalRenomearCampanha"
+                    aria-label="Editar nome da campanha" title="Editar nome da campanha">
+                <i class="fas fa-pencil-alt" aria-hidden="true"></i>
+            </button>
         </h3>
 
         <div class="card-tools">
@@ -401,9 +406,6 @@ data-target="#modalReagendar"
 
 <?php } ?>
 
-<button type="button" class="btn btn-outline-secondary" data-toggle="modal" data-target="#modalRenomearCampanha">
-    Editar nome
-</button>
 <div class="modal fade" id="modalRenomearCampanha" tabindex="-1" aria-labelledby="tituloRenomearCampanha" aria-hidden="true">
     <div class="modal-dialog">
         <form class="modal-content" method="post" action="<?= BASE_URL; ?>/index.php?url=campanha/renomear">
