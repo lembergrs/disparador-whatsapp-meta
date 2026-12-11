@@ -236,6 +236,20 @@ class Campanha
         return $sql->fetch(PDO::FETCH_ASSOC);
     }
 
+    public function renomear(int $id, int $clienteId, string $nome): void
+    {
+        $duplicada = $this->db->prepare(
+            'SELECT 1 FROM campanhas WHERE CLI_ID = ? AND CAM_Nome = ? AND CAM_ID <> ? LIMIT 1'
+        );
+        $duplicada->execute([$clienteId, $nome, $id]);
+        if ($duplicada->fetchColumn()) {
+            throw new \DomainException('Já existe uma campanha com esse nome.');
+        }
+
+        $sql = $this->db->prepare('UPDATE campanhas SET CAM_Nome = ? WHERE CAM_ID = ? AND CLI_ID = ?');
+        $sql->execute([$nome, $id, $clienteId]);
+    }
+
     public function buscarPorCliente($id, $clienteId)
     {
         $sql = $this->db->prepare("
@@ -296,7 +310,8 @@ class Campanha
             SELECT
                 f.*,
                 ct.CON_Nome,
-                ct.CON_Telefone
+                ct.CON_Telefone,
+                ct.CON_Ativo
             FROM fila_envio f
             INNER JOIN campanhas cp
                 ON cp.CAM_ID = f.CAM_ID

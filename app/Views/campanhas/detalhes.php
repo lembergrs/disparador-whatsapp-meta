@@ -52,7 +52,7 @@ function dataBR($data)
 
         <h3 class="card-title">
             <i class="fas fa-bullhorn"></i>
-            <?= $campanha['CAM_Nome']; ?>
+            <?= htmlspecialchars($campanha['CAM_Nome'], ENT_QUOTES, 'UTF-8'); ?>
         </h3>
 
         <div class="card-tools">
@@ -399,6 +399,77 @@ data-target="#modalReagendar"
 
 </button>
 
+<?php } ?>
+
+<button type="button" class="btn btn-outline-secondary" data-toggle="modal" data-target="#modalRenomearCampanha">
+    Editar nome
+</button>
+<div class="modal fade" id="modalRenomearCampanha" tabindex="-1" aria-labelledby="tituloRenomearCampanha" aria-hidden="true">
+    <div class="modal-dialog">
+        <form class="modal-content" method="post" action="<?= BASE_URL; ?>/index.php?url=campanha/renomear">
+            <?= \Core\Csrf::input(); ?>
+            <input type="hidden" name="id" value="<?= (int) $campanha['CAM_ID']; ?>">
+            <div class="modal-header">
+                <h4 class="modal-title" id="tituloRenomearCampanha">Editar nome da campanha</h4>
+                <button type="button" class="close" data-dismiss="modal" aria-label="Fechar"><span aria-hidden="true">&times;</span></button>
+            </div>
+            <div class="modal-body">
+                <label for="nomeEditadoCampanha">Nome</label>
+                <input id="nomeEditadoCampanha" name="nome" class="form-control" maxlength="100" required
+                       value="<?= htmlspecialchars($campanha['CAM_Nome'], ENT_QUOTES, 'UTF-8'); ?>">
+            </div>
+            <div class="modal-footer">
+                <button type="submit" class="btn btn-primary">Salvar nome</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<?php if ($totalFalhasParaLista > 0) { ?>
+    <button type="button" class="btn btn-outline-primary" data-toggle="modal" data-target="#modalSalvarFalhasLista">
+        Salvar contatos com falha em lista
+    </button>
+    <div class="modal fade" id="modalSalvarFalhasLista" tabindex="-1" aria-labelledby="tituloSalvarFalhasLista" aria-hidden="true">
+        <div class="modal-dialog">
+            <form class="modal-content" method="post" action="<?= BASE_URL; ?>/index.php?url=campanha/salvarFalhasEmLista">
+                <?= \Core\Csrf::input(); ?>
+                <input type="hidden" name="id" value="<?= (int) $campanha['CAM_ID']; ?>">
+                <input type="hidden" name="assinatura" value="<?= htmlspecialchars($assinaturaFalhasParaLista, ENT_QUOTES, 'UTF-8'); ?>">
+                <div class="modal-header">
+                    <h4 class="modal-title" id="tituloSalvarFalhasLista">Salvar contatos com falha em lista</h4>
+                    <button type="button" class="close" data-dismiss="modal" aria-label="Fechar"><span aria-hidden="true">&times;</span></button>
+                </div>
+                <div class="modal-body">
+                    <p><strong><?= (int) $totalFalhasParaLista; ?></strong> contato(s) elegível(is), considerando todas as páginas do relatório.</p>
+                    <div class="form-group">
+                        <label for="listaDestinoFalhas">Destino</label>
+                        <select id="listaDestinoFalhas" name="lista" class="form-control">
+                            <option value="0">Criar nova lista</option>
+                            <?php foreach ($listasDestinoFalhas as $lista) { ?>
+                                <option value="<?= (int) $lista['LST_ID']; ?>"><?= htmlspecialchars($lista['LST_Nome'], ENT_QUOTES, 'UTF-8'); ?></option>
+                            <?php } ?>
+                        </select>
+                    </div>
+                    <div class="form-group" id="areaNomeListaFalhas">
+                        <label for="nomeListaFalhas">Nome da nova lista</label>
+                        <input id="nomeListaFalhas" name="nome_lista" class="form-control" maxlength="100" required>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="submit" class="btn btn-primary">Salvar contatos</button>
+                </div>
+            </form>
+        </div>
+    </div>
+    <script>
+        document.getElementById('listaDestinoFalhas').addEventListener('change', function () {
+            const novaLista = this.value === '0';
+            const nome = document.getElementById('nomeListaFalhas');
+            nome.required = novaLista;
+            nome.disabled = !novaLista;
+            document.getElementById('areaNomeListaFalhas').hidden = !novaLista;
+        });
+    </script>
 <?php } ?>
 
 <?php if ($reenvio !== null) { ?>

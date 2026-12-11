@@ -73,7 +73,7 @@ class ListaContato
         return $this->db->lastInsertId();
     }
 
-    public function buscar($id, $clienteId)
+    public function buscar($id, $clienteId, bool $bloquear = false)
     {
         $sql = $this->db->prepare("
             SELECT *
@@ -81,7 +81,7 @@ class ListaContato
             WHERE LST_ID = ?
             AND CLI_ID = ?
             LIMIT 1
-        ");
+        " . ($bloquear ? " FOR UPDATE" : ""));
 
         $sql->execute([
             $id,

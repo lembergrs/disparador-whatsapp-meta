@@ -16,7 +16,7 @@
 
             <strong>Campanha:</strong>
 
-            <?= $campanha['CAM_Nome']; ?>
+            <?= htmlspecialchars($campanha['CAM_Nome'], ENT_QUOTES, 'UTF-8'); ?>
 
         </p>
 

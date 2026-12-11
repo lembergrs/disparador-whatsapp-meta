@@ -169,7 +169,7 @@ style="display:none;"
                 </td>
 
                 <td>
-                    <?= $campanha['CAM_Nome']; ?>
+                    <?= htmlspecialchars($campanha['CAM_Nome'], ENT_QUOTES, 'UTF-8'); ?>
                     <?php if ($arquivada) { ?><span class="badge badge-secondary">Arquivada</span><?php } ?>
                 </td>
 
@@ -383,7 +383,7 @@ Nenhuma lista
 
 <option value="<?= $lista['LST_ID']; ?>">
 
-<?= $lista['LST_Nome']; ?>
+<?= htmlspecialchars($lista['LST_Nome'], ENT_QUOTES, 'UTF-8'); ?>
 
 (<?= $lista['total_contatos']; ?> contatos)
 
