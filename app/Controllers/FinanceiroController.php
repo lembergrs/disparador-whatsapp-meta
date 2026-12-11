@@ -86,7 +86,7 @@ class FinanceiroController extends Controller
 
         $ofertasPrePago = [];
         $ativacaoPrePago = null;
-        if (PlanoPrePagoConfigService::contratacaoHabilitada() && Auth::trialEncerradoCliente() && !$assinaturaAtual) {
+        if ($this->podeContratarPrePago($usuario) && !$assinaturaAtual) {
             $ativacaoPrePago = (new \Models\PagamentoPrePago())->buscarAtivacaoAberta((int) $usuario['CLI_ID']);
             if (!$ativacaoPrePago) {
                 $ofertasPrePago = PlanoPrePagoConfigService::ofertasPublicas($planoModel);
@@ -504,6 +504,17 @@ class FinanceiroController extends Controller
         $this->redirect('financeiro');
     }
 
+    private function podeContratarPrePago(array $usuario): bool
+    {
+        return PlanoPrePagoConfigService::contratacaoHabilitada()
+            && Auth::nivelCliente($usuario['nivel'] ?? null)
+            && !empty($usuario['CLI_ID'])
+            && ($usuario['CLI_StatusPagamento'] ?? '') === 'pendente'
+            && ($usuario['CLI_StatusCadastro'] ?? '') === 'ativo'
+            && !Auth::clienteEhPartnerAprovado()
+            && !Auth::clienteEhPartnerVinculado();
+    }
+
     public function contratarPrePago()
     {
         $this->validarCsrfPost();
@@ -512,10 +523,10 @@ class FinanceiroController extends Controller
         Auth::atualizarStatusCliente();
 
         try {
-            if (!PlanoPrePagoConfigService::contratacaoHabilitada() || !Auth::trialEncerradoCliente()) {
+            $usuario = Auth::usuario();
+            if (!$this->podeContratarPrePago($usuario)) {
                 throw new \DomainException('A contratação pré-paga está indisponível para esta conta.');
             }
-            $usuario = Auth::usuario();
             $planoId = filter_input(INPUT_POST, 'plano', FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
             $plano = $planoId ? (new Plano())->buscar($planoId) : null;
             if (!$plano || ($plano['PLA_Publico'] ?? '') !== 'S' || ($plano['PLA_Ativo'] ?? '') !== 'S'
