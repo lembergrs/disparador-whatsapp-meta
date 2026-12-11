@@ -62,6 +62,25 @@ class ListaContatoItem
         return $sql->rowCount();
     }
 
+    public function adicionarContatosAtivos(int $listaId, int $clienteId, array $contatoIds): int
+    {
+        $total = 0;
+        foreach (array_chunk($contatoIds, 500) as $lote) {
+            $placeholders = implode(',', array_fill(0, count($lote), '?'));
+            $sql = $this->db->prepare("
+                INSERT IGNORE INTO lista_contatos_itens (LST_ID, CON_ID)
+                SELECT l.LST_ID, c.CON_ID
+                FROM listas_contatos l
+                INNER JOIN contatos c ON c.CLI_ID = l.CLI_ID
+                WHERE l.LST_ID = ? AND l.CLI_ID = ? AND l.LST_Ativo = 'S'
+                  AND c.CON_Ativo = 'S' AND c.CON_ID IN ($placeholders)
+            ");
+            $sql->execute(array_merge([$listaId, $clienteId], $lote));
+            $total += $sql->rowCount();
+        }
+        return $total;
+    }
+
     public function listarContatos($listaId)
     {
         $sql = $this->db->prepare("

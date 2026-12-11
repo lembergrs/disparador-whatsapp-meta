@@ -287,6 +287,118 @@ class CampanhaController extends Controller
         $this->redirect('campanha');
     }
 
+    public function renomear()
+    {
+        $this->validarCsrfPost();
+        $clienteId = (int) Auth::usuario()['CLI_ID'];
+        $id = (int) ($_POST['id'] ?? 0);
+        $nome = is_string($_POST['nome'] ?? null) ? trim($_POST['nome']) : '';
+        $db = \Core\Database::getInstance();
+
+        try {
+            if ($nome === '' || mb_strlen($nome) > 100) {
+                throw new \DomainException('Informe um nome de campanha com até 100 caracteres.');
+            }
+            $db->beginTransaction();
+            if (!(new Cliente())->buscarParaAtualizacao($clienteId)
+                || !$this->campanhaModel->buscarPorCliente($id, $clienteId)) {
+                throw new \DomainException('Campanha não encontrada.');
+            }
+            $this->campanhaModel->renomear($id, $clienteId, $nome);
+            $db->commit();
+            Session::flash('success', 'Nome da campanha atualizado.');
+        } catch (\Throwable $e) {
+            if ($db->inTransaction()) $db->rollBack();
+            Session::flash('error', $e instanceof \DomainException ? $e->getMessage() : 'Não foi possível renomear a campanha.');
+        }
+        $this->redirect('campanha/detalhes&id=' . $id);
+    }
+
+    public function salvarFalhasEmLista()
+    {
+        $this->validarCsrfPost();
+        $usuario = Auth::usuario();
+        $clienteId = (int) $usuario['CLI_ID'];
+        $id = (int) ($_POST['id'] ?? 0);
+        $listaId = filter_var($_POST['lista'] ?? null, FILTER_VALIDATE_INT, ['options' => ['min_range' => 0]]);
+        $nome = is_string($_POST['nome_lista'] ?? null) ? trim($_POST['nome_lista']) : '';
+        $db = \Core\Database::getInstance();
+
+        try {
+            $campanha = $this->campanhaModel->buscarPorCliente($id, $clienteId);
+            if (!$campanha || !$this->podeSalvarFalhasEmLista($campanha, $usuario)) {
+                throw new \DomainException('Campanha indisponível para esta operação.');
+            }
+
+            $fila = $this->campanhaModel->listarFilaPorCliente($id, $clienteId);
+            $retornos = $this->campanhaModel->consultarRetornosMetaDaFila($fila, $clienteId);
+            $destinatarios = $this->contatosFalhosParaLista($fila, $retornos);
+            $assinatura = $_POST['assinatura'] ?? null;
+            if (!$destinatarios || !is_string($assinatura) || !hash_equals($this->assinaturaFalhasParaLista($destinatarios), $assinatura)) {
+                throw new \DomainException('Os contatos com falha mudaram. Confira o total e tente novamente.');
+            }
+
+            $listas = new ListaContato();
+            $itens = new ListaContatoItem();
+            $db->beginTransaction();
+            if ($listaId === false) {
+                throw new \DomainException('Selecione uma lista de destino.');
+            }
+            if ($listaId === 0) {
+                if ($nome === '' || mb_strlen($nome) > 100) {
+                    throw new \DomainException('Informe um nome de lista com até 100 caracteres.');
+                }
+                $listaId = (int) $listas->criar($clienteId, $nome);
+            } else {
+                $lista = $listas->buscar($listaId, $clienteId, true);
+                if (!$lista || $lista['LST_Ativo'] !== 'S') {
+                    throw new \DomainException('Lista de destino indisponível.');
+                }
+                foreach ($itens->listarContatos($listaId) as $contato) {
+                    unset($destinatarios[\Services\TelefoneService::normalizar($contato['CON_Telefone'])]);
+                }
+            }
+            $adicionados = $itens->adicionarContatosAtivos($listaId, $clienteId, array_values($destinatarios));
+            if ($adicionados !== count($destinatarios)) {
+                throw new \DomainException('A lista ou os contatos mudaram. Confira o total e tente novamente.');
+            }
+            $db->commit();
+            Session::flash('success', $adicionados > 0
+                ? sprintf('%d contato(s) adicionado(s) à lista.', $adicionados)
+                : 'Os contatos já estão vinculados à lista de destino.');
+        } catch (\Throwable $e) {
+            if ($db->inTransaction()) $db->rollBack();
+            Session::flash('error', $e instanceof \DomainException ? $e->getMessage() : 'Não foi possível salvar os contatos na lista.');
+            $this->redirect('campanha/detalhes&id=' . $id);
+            return;
+        }
+
+        $this->redirect('listaContato/visualizar&id=' . $listaId);
+    }
+
+    private function podeSalvarFalhasEmLista(array $campanha, array $usuario): bool
+    {
+        return in_array($campanha['CAM_Status'], ['finalizada', 'cancelada'], true)
+            && in_array((int) $campanha['MTA_ID'], Auth::idsContasMetaPermitidas($usuario), true);
+    }
+
+    private function contatosFalhosParaLista(array $fila, array $retornos): array
+    {
+        $ativos = array_column($fila, 'CON_Ativo', 'CON_ID');
+        $contatos = [];
+        foreach ($this->destinatariosFalhos($fila, $retornos, true) as $numero => $id) {
+            if (($ativos[$id] ?? null) === 'S') {
+                $contatos[$numero] = $id;
+            }
+        }
+        return $contatos;
+    }
+
+    private function assinaturaFalhasParaLista(array $contatos): string
+    {
+        return \Services\SegmentacaoDestinatariosService::assinatura(array_map(static fn ($numero, $id) => $numero . ':' . $id, array_keys($contatos), $contatos));
+    }
+
     public function detalhes()
     {
         $id = $_GET['id'] ?? null;
@@ -374,6 +486,10 @@ class CampanhaController extends Controller
             }
         }
 
+        $falhasParaLista = $this->podeSalvarFalhasEmLista($campanha, $usuario)
+            ? $this->contatosFalhosParaLista($fila, $retornosMeta)
+            : [];
+
         $this->view(
             'campanhas/detalhes',
             [
@@ -388,7 +504,10 @@ class CampanhaController extends Controller
                 'totalFalhasFila' => $totalFalhasFila,
                 'totalEntregues' => $totalEntregues,
                 'falhasFaturamentoMeta' => $falhasFaturamentoMeta,
-                'reenvio' => $reenvio
+                'reenvio' => $reenvio,
+                'totalFalhasParaLista' => count($falhasParaLista),
+                'assinaturaFalhasParaLista' => $this->assinaturaFalhasParaLista($falhasParaLista),
+                'listasDestinoFalhas' => $falhasParaLista ? (new ListaContato())->listarPorCliente($usuario['CLI_ID']) : []
             ]
         );
     }
@@ -561,12 +680,15 @@ class CampanhaController extends Controller
         );
     }
 
-    private function destinatariosFalhos(array $fila, array $retornos): array
+    private function destinatariosFalhos(array $fila, array $retornos, bool $normalizarNumero = false): array
     {
         $falhos = [];
         $excluidos = [];
         foreach ($fila as $item) {
             $numero = preg_replace('/\D+/', '', (string) $item['CON_Telefone']);
+            if ($normalizarNumero) {
+                $numero = \Services\TelefoneService::normalizar($numero);
+            }
             if ($numero === '') {
                 continue;
             }
