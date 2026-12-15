@@ -435,6 +435,7 @@ class CampanhaController extends Controller
         $totalEntregues = 0;
         $totalFalhasFila = 0;
         $falhasFaturamentoMeta = 0;
+        $falhasPorCodigo = [];
         foreach ($fila as &$itemFila) {
             $retornoMeta = $retornosMeta[$itemFila['FIL_MessageId'] ?? ''] ?? [];
             $status = Campanha::statusRelatorio($itemFila['FIL_Status'], $retornoMeta);
@@ -450,7 +451,12 @@ class CampanhaController extends Controller
                     ($retornoMeta['MSG_MensagemErro'] ?? '') ?: ($itemFila['FIL_Erro'] ?? null),
                     $codigo
                 );
-                if (($codigo ?: MetaErrorMessageService::codigoDoRetorno($itemFila['FIL_Retorno'] ?? null)) === '131042') {
+                $codigo = (string) ($codigo ?: MetaErrorMessageService::codigoDoRetorno($itemFila['FIL_Retorno'] ?? null) ?: 'sem_codigo');
+                $itemFila['codigo_falha'] = $codigo;
+                $falhasPorCodigo[$codigo] ??= ['total' => 0, 'rotulo' => $codigo === 'sem_codigo'
+                    ? 'Sem código informado' : $itemFila['erro_detalhes']['resumo']];
+                $falhasPorCodigo[$codigo]['total']++;
+                if ($codigo === '131042') {
                     $falhasFaturamentoMeta++;
                 }
             }
@@ -460,7 +466,7 @@ class CampanhaController extends Controller
         $reenvio = null;
         if ($campanha['CAM_Status'] === 'finalizada'
             && in_array((int) $campanha['MTA_ID'], Auth::idsContasMetaPermitidas($usuario), true)) {
-            $destinatarios = $this->destinatariosFalhos($fila, $retornosMeta);
+            $destinatarios = $this->destinatariosFalhos($fila, $retornosMeta, false, $codigosReenvio);
             if ($destinatarios) {
                 $clienteId = (int) $usuario['CLI_ID'];
                 $metaId = (int) $campanha['MTA_ID'];
@@ -471,6 +477,7 @@ class CampanhaController extends Controller
                 $reenvio = [
                     'token' => $token,
                     'destinatarios' => $destinatarios,
+                    'codigos' => $codigosReenvio,
                     'nomes' => array_column($fila, 'CON_Nome', 'CON_ID'),
                     'etiquetas' => $etiquetas,
                     'mapa_etiquetas' => $mapaEtiquetas,
@@ -481,6 +488,7 @@ class CampanhaController extends Controller
                     'cliente' => $clienteId,
                     'meta_id' => $metaId,
                     'destinatarios' => $destinatarios,
+                    'codigos' => $codigosReenvio,
                     'mapa_etiquetas' => $mapaEtiquetas,
                 ]);
             }
@@ -505,6 +513,7 @@ class CampanhaController extends Controller
                 'totalEntregues' => $totalEntregues,
                 'falhasFaturamentoMeta' => $falhasFaturamentoMeta,
                 'reenvio' => $reenvio,
+                'falhasPorCodigo' => $falhasPorCodigo,
                 'totalFalhasParaLista' => count($falhasParaLista),
                 'assinaturaFalhasParaLista' => $this->assinaturaFalhasParaLista($falhasParaLista),
                 'listasDestinoFalhas' => $falhasParaLista ? (new ListaContato())->listarPorCliente($usuario['CLI_ID']) : []
@@ -680,9 +689,10 @@ class CampanhaController extends Controller
         );
     }
 
-    private function destinatariosFalhos(array $fila, array $retornos, bool $normalizarNumero = false): array
+    private function destinatariosFalhos(array $fila, array $retornos, bool $normalizarNumero = false, ?array &$codigos = null): array
     {
         $falhos = [];
+        $codigos = [];
         $excluidos = [];
         foreach ($fila as $item) {
             $numero = preg_replace('/\D+/', '', (string) $item['CON_Telefone']);
@@ -709,9 +719,11 @@ class CampanhaController extends Controller
             }
 
             $falhos[$numero] ??= (int) $item['CON_ID'];
+            $codigos[$numero] ??= (string) ($codigo ?: 'sem_codigo');
         }
 
         $destinatarios = array_diff_key($falhos, $excluidos);
+        $codigos = array_intersect_key($codigos, $destinatarios);
         ksort($destinatarios);
         return $destinatarios;
     }
@@ -780,7 +792,22 @@ class CampanhaController extends Controller
 
             $db->beginTransaction();
             $fila = $this->campanhaModel->listarFilaPorCliente($id, $clienteId);
-            $destinatarios = $this->destinatariosFalhos($fila, $this->campanhaModel->consultarRetornosMetaDaFila($fila, $clienteId));
+            $destinatarios = $this->destinatariosFalhos($fila, $this->campanhaModel->consultarRetornosMetaDaFila($fila, $clienteId), false, $codigosAtuais);
+            $codigosSelecionados = $_POST['codigos_reenvio'] ?? [];
+            $codigosPrevistos = $reenvio['codigos'] ?? [];
+            if (!is_array($codigosSelecionados) || !$codigosSelecionados) {
+                throw new \DomainException('Selecione os códigos de falha para o reenvio.');
+            }
+            foreach ($codigosSelecionados as $codigo) {
+                if (!is_string($codigo) || !in_array($codigo, $codigosPrevistos, true)) {
+                    throw new \DomainException('Confira os códigos de falha selecionados.');
+                }
+            }
+            $destinatarios = array_intersect_key($destinatarios, array_intersect($codigosAtuais, $codigosSelecionados));
+            $previstosPorCodigo = array_intersect_key(
+                $reenvio['destinatarios'],
+                array_intersect($codigosPrevistos, $codigosSelecionados)
+            );
             $modo = $_POST['modo_etiquetas'] ?? 'excluir';
             $etiquetasSelecionadas = $_POST['etiquetas_reenvio'] ?? [];
             if (!in_array($modo, ['incluir', 'excluir'], true) || !is_array($etiquetasSelecionadas)
@@ -813,7 +840,7 @@ class CampanhaController extends Controller
             }
 
             $previstos = $this->filtrarPublicoReenvio(
-                $reenvio['destinatarios'], $reenvio['mapa_etiquetas'], $etiquetasSelecionadas, $modo, $removidos
+                $previstosPorCodigo, $reenvio['mapa_etiquetas'], $etiquetasSelecionadas, $modo, $removidos
             );
             $destinatarios = $this->filtrarPublicoReenvio($destinatarios, $mapaAtual, $etiquetasSelecionadas, $modo, $removidos);
             if (!$destinatarios || $destinatarios !== $previstos) {

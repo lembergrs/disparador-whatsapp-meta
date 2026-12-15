@@ -253,6 +253,20 @@ function dataBR($data)
 
     <div class="card-body">
 
+        <?php if ($falhasPorCodigo) { ?>
+            <div class="form-group">
+                <label for="filtroCodigoFalha">Falhas por motivo</label>
+                <select id="filtroCodigoFalha" class="form-control w-auto">
+                    <option value="">Toda a fila</option>
+                    <?php foreach ($falhasPorCodigo as $codigo => $falha) { ?>
+                        <option value="<?= htmlspecialchars((string) $codigo, ENT_QUOTES, 'UTF-8'); ?>">
+                            <?= htmlspecialchars($falha['rotulo'], ENT_QUOTES, 'UTF-8'); ?> (<?= $falha['total']; ?>)
+                        </option>
+                    <?php } ?>
+                </select>
+            </div>
+        <?php } ?>
+
         <table
         class="table table-bordered table-striped table-hover datatable"
         id="tabelaFila"
@@ -278,7 +292,7 @@ function dataBR($data)
 
                 <?php foreach($fila as $item){ ?>
 
-                <tr>
+                <tr data-codigo-falha="<?= htmlspecialchars($item['codigo_falha'] ?? '', ENT_QUOTES, 'UTF-8'); ?>">
 
                     <td><?= $item['FIL_ID']; ?></td>
                     <td><?= $item['CON_Nome']; ?></td>
@@ -491,6 +505,18 @@ data-target="#modalReagendar"
                 <div class="modal-body">
                     <p>Uma nova campanha será criada com o mesmo template e número de envio.</p>
                     <input type="hidden" name="telefones_removidos" value="">
+                    <fieldset class="mb-3">
+                        <legend class="h6">Códigos de falha para reenviar</legend>
+                        <?php foreach (array_count_values($reenvio['codigos']) as $codigo => $total) { ?>
+                            <label class="d-block font-weight-normal">
+                                <input type="checkbox" name="codigos_reenvio[]" value="<?= htmlspecialchars((string) $codigo, ENT_QUOTES, 'UTF-8'); ?>"
+                                    <?= in_array((string) $codigo, ['130472', '131026', '131049', 'sem_codigo'], true) ? '' : 'checked'; ?>>
+                                <?= htmlspecialchars($falhasPorCodigo[$codigo]['rotulo'], ENT_QUOTES, 'UTF-8'); ?> (<?= $total; ?>)
+                            </label>
+                        <?php } ?>
+                        <small class="form-text text-muted">Revise o motivo antes de incluir falhas de entrega, limites de marketing ou contatos em experimento da Meta.</small>
+                    </fieldset>
+
                     <?php if ($reenvio['etiquetas']) { ?>
                         <fieldset class="mb-3">
                             <legend class="h6">Filtrar por etiquetas</legend>
@@ -518,7 +544,7 @@ data-target="#modalReagendar"
                     <div class="border rounded overflow-auto mb-3" style="max-height: 13rem" id="listaReenvioFalhas">
                         <ul class="list-group list-group-flush">
                             <?php foreach ($reenvio['destinatarios'] as $telefone => $contatoId) { ?>
-                                <li class="list-group-item py-1" data-etiquetas="<?= htmlspecialchars(implode(',', $reenvio['mapa_etiquetas'][$telefone] ?? []), ENT_QUOTES, 'UTF-8'); ?>">
+                                <li class="list-group-item py-1" data-codigo="<?= htmlspecialchars($reenvio['codigos'][$telefone], ENT_QUOTES, 'UTF-8'); ?>" data-etiquetas="<?= htmlspecialchars(implode(',', $reenvio['mapa_etiquetas'][$telefone] ?? []), ENT_QUOTES, 'UTF-8'); ?>">
                                     <label class="mb-0">
                                         <input type="checkbox" class="mr-2 js-contato-reenvio" checked value="<?= htmlspecialchars((string) $telefone, ENT_QUOTES, 'UTF-8'); ?>">
                                         <?= htmlspecialchars(($reenvio['nomes'][$contatoId] ?? '') ?: 'Contato sem nome', ENT_QUOTES, 'UTF-8'); ?>
@@ -659,13 +685,14 @@ $(document).ready(function(){
         const formulario = this.form;
         const modo = formulario.elements.modo_etiquetas?.value || 'excluir';
         const selecionadas = new Set(Array.from(formulario.querySelectorAll('input[name="etiquetas_reenvio[]"]:checked'), campo => campo.value));
+        const codigos = new Set(Array.from(formulario.querySelectorAll('input[name="codigos_reenvio[]"]:checked'), campo => campo.value));
         const removidos = [];
         let total = 0;
         let visiveis = 0;
         formulario.querySelectorAll('[data-etiquetas]').forEach(function(linha){
             const contato = linha.querySelector('.js-contato-reenvio');
             const marcada = linha.dataset.etiquetas.split(',').some(etiqueta => selecionadas.has(etiqueta));
-            linha.hidden = modo === 'incluir' ? !marcada : marcada;
+            linha.hidden = !codigos.has(linha.dataset.codigo) || (modo === 'incluir' ? !marcada : marcada);
             if (!contato.checked) removidos.push(contato.value);
             if (!linha.hidden) {
                 visiveis++;
@@ -703,7 +730,15 @@ $(document).ready(function(){
     });
 
 
-    $('#tabelaFila').DataTable({
+    const filtroFalhas = document.getElementById('filtroCodigoFalha');
+    if (filtroFalhas) {
+        $.fn.dataTable.ext.search.push(function(settings, dados, indice){
+            return settings.nTable.id !== 'tabelaFila' || !filtroFalhas.value
+                || settings.aoData[indice].nTr?.dataset.codigoFalha === filtroFalhas.value;
+        });
+    }
+
+    const tabelaFila = $('#tabelaFila').DataTable({
 
         language: {
 
@@ -715,6 +750,8 @@ $(document).ready(function(){
         order: [[0, 'asc']]
 
     });
+
+    $('#filtroCodigoFalha').on('change', function(){ tabelaFila.draw(); });
 
 });
 
