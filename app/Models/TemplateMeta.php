@@ -189,7 +189,9 @@ class TemplateMeta
             return $novos;
         }
 
-        if(empty($novos['url_exemplo']) && !empty($atuais['TMP_HeaderMidiaUrlExemplo'])){
+        if(!empty($atuais['TMP_HeaderMidiaUrlExemplo']) &&
+            (empty($novos['url_exemplo']) ||
+             (new \Services\TemplateMediaPreviewService())->copiaLocalValida($atuais['TMP_HeaderMidiaUrlExemplo'], $atuais['TMP_HeaderTipo']))){
             $novos['url_exemplo'] = $atuais['TMP_HeaderMidiaUrlExemplo'];
         }
 
@@ -283,6 +285,28 @@ class TemplateMeta
             $headerMetadados,
             $existe
         );
+
+        if($this->colunasHeaderExistem() &&
+            in_array($headerMetadados['tipo'], ['IMAGE', 'VIDEO', 'DOCUMENT'], true) &&
+            $headerMetadados['modo'] === 'estatica'){
+            $previewService = new \Services\TemplateMediaPreviewService();
+            if(!$previewService->copiaLocalValida($headerMetadados['url_exemplo'], $headerMetadados['tipo'])){
+                $origem = $headerMetadados['handle'] ?? '';
+                if(is_string($origem) && strpos($origem, 'https://') === 0){
+                    try{
+                        $preview = $previewService->recuperarCopiaRemota($origem, $headerMetadados['tipo']);
+                        $headerMetadados['url_exemplo'] = $preview['url'];
+                        if($headerMetadados['tipo'] === 'DOCUMENT' && empty($headerMetadados['documento_nome'])){
+                            $headerMetadados['documento_nome'] = $preview['nome_original'];
+                        }
+                    }catch(\Throwable $e){
+                        error_log('Falha na recuperação de mídia de template: conta=' . (int) $metaId .
+                            ' template=' . preg_replace('/[^0-9]/', '', (string) $template['id']) .
+                            ' erro=' . get_class($e));
+                    }
+                }
+            }
+        }
 
         $componentes = $this->aplicarHeaderMetadadosComponentes(
             $componentes,
