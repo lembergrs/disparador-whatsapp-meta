@@ -61,6 +61,89 @@ class TemplateMediaPreviewService
         ];
     }
 
+
+    public function copiaLocalValida($url, $tipo)
+    {
+        $prefixo = rtrim(BASE_URL, '/') . '/uploads/templates/';
+        if(strpos((string) $url, $prefixo) !== 0){
+            return false;
+        }
+        $nome = substr($url, strlen($prefixo));
+        if(!preg_match('/^[A-Za-z0-9_-]+\.[A-Za-z0-9]+$/D', $nome)){
+            return false;
+        }
+        $path = dirname(__DIR__, 2) . '/public/uploads/templates/' . $nome;
+        return is_file($path) && is_readable($path) && filesize($path) > 0;
+    }
+
+    public function recuperarCopiaRemota($url, $tipo)
+    {
+        $tipo = strtoupper((string) $tipo);
+        $partes = parse_url((string) $url);
+        if(!isset($this->limites[$tipo]) || !$partes ||
+            strtolower($partes['scheme'] ?? '') !== 'https' ||
+            !preg_match('/^scontent(?:[.-][a-z0-9-]+)*\.whatsapp\.net$/D', strtolower($partes['host'] ?? '')) ||
+            isset($partes['user']) || isset($partes['pass']) ||
+            (isset($partes['port']) && $partes['port'] !== 443)){
+            throw new Exception('Origem de mídia remota não permitida.');
+        }
+        $tmp = tempnam(sys_get_temp_dir(), 'tpl_media_');
+        if($tmp === false){
+            throw new Exception('Falha ao criar arquivo temporário.');
+        }
+        $fp = null;
+        $curl = null;
+        try{
+            $fp = fopen($tmp, 'wb');
+            if(!$fp){
+                throw new Exception('Falha ao abrir arquivo temporário.');
+            }
+            $limite = $this->limites[$tipo];
+            $bytes = 0;
+            $curl = curl_init($url);
+            curl_setopt_array($curl, [
+                CURLOPT_FOLLOWLOCATION => false,
+                CURLOPT_PROTOCOLS => CURLPROTO_HTTPS,
+                CURLOPT_CONNECTTIMEOUT => 5,
+                CURLOPT_TIMEOUT => 20,
+                CURLOPT_SSL_VERIFYPEER => true,
+                CURLOPT_SSL_VERIFYHOST => 2,
+                CURLOPT_WRITEFUNCTION => static function($ch, $chunk) use ($fp, $limite, &$bytes){
+                    $bytes += strlen($chunk);
+                    if($bytes > $limite){
+                        return 0;
+                    }
+                    return fwrite($fp, $chunk);
+                }
+            ]);
+            $ok = curl_exec($curl);
+            $status = curl_getinfo($curl, CURLINFO_HTTP_CODE);
+            fclose($fp);
+            $fp = null;
+            if(!$ok || $status !== 200 || $bytes <= 0){
+                throw new Exception('Download de mídia falhou (HTTP ' . $status . ').');
+            }
+            $mime = (new \finfo(FILEINFO_MIME_TYPE))->file($tmp);
+            $extensoes = [
+                'image/jpeg' => 'jpg', 'image/png' => 'png', 'image/webp' => 'webp',
+                'video/mp4' => 'mp4', 'video/3gpp' => '3gp', 'application/pdf' => 'pdf'
+            ];
+            if(!isset($extensoes[$mime]) || !in_array($mime, $this->mimes[$tipo], true)){
+                throw new Exception('Formato de mídia remota inválido.');
+            }
+            return $this->salvarCopiaPreview([
+                'tmp_name' => $tmp,
+                'name' => 'media.' . $extensoes[$mime],
+                'size' => filesize($tmp),
+                'error' => UPLOAD_ERR_OK
+            ], $tipo);
+        }finally{
+            if(is_resource($fp)) fclose($fp);
+            if($curl !== null) curl_close($curl);
+            @unlink($tmp);
+        }
+    }
+
     public function removerCopia($preview)
     {
         if(!is_array($preview) || empty($preview['path'])){
