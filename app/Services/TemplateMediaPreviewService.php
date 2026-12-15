@@ -64,11 +64,30 @@ class TemplateMediaPreviewService
 
     public function copiaLocalValida($url, $tipo)
     {
-        $prefixo = rtrim(BASE_URL, '/') . '/uploads/templates/';
-        if(strpos((string) $url, $prefixo) !== 0){
+        $base = parse_url(rtrim(BASE_URL, '/'));
+        $partes = parse_url((string) $url);
+        if(!$base || !$partes || empty($base['host']) || empty($partes['host']) ||
+            isset($partes['user']) || isset($partes['pass']) ||
+            isset($partes['query']) || isset($partes['fragment'])){
             return false;
         }
-        $nome = substr($url, strlen($prefixo));
+        $hostBase = strtolower($base['host']);
+        $host = strtolower($partes['host']);
+        $hosts = [$hostBase];
+        if(in_array($hostBase, ['disparador.net', 'www.disparador.net'], true)){
+            $hosts = ['disparador.net', 'www.disparador.net'];
+        }
+        if(!in_array($host, $hosts, true) ||
+            strtolower($partes['scheme'] ?? '') !== strtolower($base['scheme'] ?? '') ||
+            ($partes['port'] ?? null) !== ($base['port'] ?? null)){
+            return false;
+        }
+        $prefixo = rtrim($base['path'] ?? '', '/') . '/uploads/templates/';
+        $urlPath = $partes['path'] ?? '';
+        if(strpos($urlPath, $prefixo) !== 0){
+            return false;
+        }
+        $nome = substr($urlPath, strlen($prefixo));
         if(!preg_match('/^[A-Za-z0-9_-]+\.[A-Za-z0-9]+$/D', $nome)){
             return false;
         }
