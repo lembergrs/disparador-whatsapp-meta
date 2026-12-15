@@ -66,7 +66,11 @@ class Campanha
             $filtro .= ' AND CAM_ArquivadaEm IS NULL';
         }
 
-        $sql = $this->db->prepare("SELECT * FROM campanhas WHERE CLI_ID = ? $filtro ORDER BY CAM_ID DESC");
+        $sql = $this->db->prepare("SELECT campanhas.*,
+                (SELECT MAX(f.FIL_DataEnvio) FROM fila_envio f WHERE f.CAM_ID = campanhas.CAM_ID) AS CAM_UltimoEnvio
+            FROM campanhas
+            WHERE CLI_ID = ? $filtro
+            ORDER BY CAM_ID DESC");
         $sql->execute($params);
         return $sql->fetchAll(PDO::FETCH_ASSOC);
     }
