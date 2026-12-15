@@ -150,6 +150,7 @@ style="display:none;"
                     <th>Contatos</th>
                     <th>Aceitas para processamento</th>
                     <th>Falhas</th>
+                    <th>Enviado em</th>
                     <th>Ações</th>
 
                 </tr>
@@ -160,6 +161,7 @@ style="display:none;"
 
             <?php foreach($campanhas as $campanha){
                 $arquivada = !empty($campanha['CAM_ArquivadaEm']);
+                $ultimoEnvio = !empty($campanha['CAM_UltimoEnvio']) ? strtotime($campanha['CAM_UltimoEnvio']) : false;
             ?>
 
             <tr>
@@ -219,6 +221,10 @@ style="display:none;"
 
                 <td>
                     <?= (int) ($falhasPorCampanha[$campanha['CAM_ID']] ?? 0); ?>
+                </td>
+
+                <td data-order="<?= $ultimoEnvio !== false ? $ultimoEnvio : 0; ?>">
+                    <?= $ultimoEnvio !== false ? date('d/m/Y H:i', $ultimoEnvio) : '—'; ?>
                 </td>
 
                 <td>
