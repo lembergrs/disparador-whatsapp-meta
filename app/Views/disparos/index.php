@@ -340,7 +340,7 @@ $metaAlertaContainerId = 'metaSendHealthAlertDisparo';
 
                     <div class="col-md-4">
                         <small class="text-muted d-block">Mensagem</small>
-                        <strong id="detalheDisparoMensagem">-</strong>
+                        <strong id="detalheDisparoMensagem" class="d-block text-break">-</strong>
                     </div>
                 </div>
 
