@@ -2099,10 +2099,10 @@ $(document).ready(function(){
             }
         }
 
-        function descricaoStatusFila(item)
+        function mensagemStatusFila(item)
         {
             if(item.DMI_Erro){
-                return escapeHtmlDisparo(item.DMI_Erro);
+                return item.DMI_Erro;
             }
 
             const descricoes = {
@@ -2119,9 +2119,7 @@ $(document).ready(function(){
                 failed: 'A Meta informou falha no envio.'
             };
 
-            return '<span class="text-muted">' +
-                escapeHtmlDisparo(descricoes[item.DMI_Status] || item.DMI_MessageId || 'Aguardando processamento pelo servidor.') +
-                '</span>';
+            return descricoes[item.DMI_Status] || item.DMI_MessageId || 'Aguardando processamento pelo servidor.';
         }
 
         function atualizarItensFila(itens)
@@ -2146,7 +2144,9 @@ $(document).ready(function(){
                 );
 
                 $('#linha_numero_' + index + ' td:eq(2)').html(
-                    descricaoStatusFila(item)
+                    item.DMI_Erro
+                        ? escapeHtmlDisparo(item.DMI_Erro)
+                        : '<span class="text-muted">' + escapeHtmlDisparo(mensagemStatusFila(item)) + '</span>'
                 );
 
                 aplicarDetalhesLinha(
@@ -2154,7 +2154,7 @@ $(document).ready(function(){
                     {
                         numero: item.DMI_Numero,
                         status: item.DMI_Status,
-                        mensagem_amigavel: item.DMI_Erro || item.DMI_MessageId || 'Aguardando processamento pelo servidor.',
+                        mensagem_amigavel: mensagemStatusFila(item),
                         message_id: item.DMI_MessageId || null,
                         retorno_meta_api: item.DMI_Retorno || null
                     }
