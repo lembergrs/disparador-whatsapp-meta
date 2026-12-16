@@ -66,7 +66,10 @@ class NfseController extends Controller
             $valor = NfseEmissionService::valorPago($cobranca);
             $status = (string) ($cobranca['COB_Status'] ?? '');
 
-            if($clienteId <= 0 || $cobrancaId <= 0 || $status !== 'pago' || $valor <= 0 || isset($vigentes[$cobrancaId])){
+            $statusEmissao = $vigentes[$cobrancaId]['NFE_Status'] ?? null;
+            $emissaoBloqueiaSelecao = $statusEmissao !== null && $statusEmissao !== NfseEmissao::STATUS_PENDENTE_DADOS;
+
+            if($clienteId <= 0 || $cobrancaId <= 0 || $status !== 'pago' || $valor <= 0 || $emissaoBloqueiaSelecao){
                 continue;
             }
 
