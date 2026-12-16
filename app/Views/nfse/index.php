@@ -176,6 +176,17 @@ $nfseDescricaoPreview = trim((string) ($nfseFiscalPreview['descricao_servico'] ?
                         $status = $emissao['NFE_Status'] ?? '';
                         $temChave = !empty($emissao['NFE_ChaveAcesso']);
                         $temXml = !empty($emissao['NFE_XmlStoragePath']);
+                        $podeRetomarDps = false;
+                        if($status === 'erro_temporario' && !$temChave && !$temXml
+                            && (int) $emissao['NFE_EmissaoAtiva'] === 1
+                            && !empty($emissao['NFE_NumDps']) && $emissao['COB_Status'] === 'pago'){
+                            $retorno = json_decode((string) ($emissao['NFE_RetornoSanitizado'] ?? ''), true);
+                            $detalhes = $retorno['error']['details'] ?? [];
+                            $erros = $detalhes['externalResponse']['erros'] ?? [];
+                            $podeRetomarDps = (int) ($detalhes['httpCode'] ?? 0) === 400
+                                && is_array($erros)
+                                && in_array('E0008', array_column($erros, 'Codigo'), true);
+                        }
                     ?>
                         <tr class="nfse-master-row">
                             <td class="text-nowrap"><button type="button" class="btn btn-xs btn-link nfse-toggle-row" aria-label="Expandir linha">+</button> <?= nfse_data($emissao['NFE_DataEmissao'] ?? $emissao['NFE_DataCriacao'] ?? null); ?></td>
@@ -202,6 +213,14 @@ $nfseDescricaoPreview = trim((string) ($nfseFiscalPreview['descricao_servico'] ?
                                         <?php if($temXml){ ?><a class="dropdown-item" href="<?= BASE_URL; ?>/index.php?url=nfse/xml/<?= (int) $emissao['NFE_ID']; ?>">XML</a><?php } ?>
                                         <?php if($temChave && $status !== 'cancelada'){ ?><form method="post" action="<?= BASE_URL; ?>/index.php?url=nfse/reconsultar"><?= Csrf::input(); ?><input type="hidden" name="nfse_id" value="<?= (int) $emissao['NFE_ID']; ?>"><button type="submit" class="dropdown-item">Reconsultar</button></form><?php } ?>
                                         <?php if($status === 'emitida' && $temChave){ ?><button type="button" class="dropdown-item text-danger" data-toggle="modal" data-target="#cancelar-<?= (int) $emissao['NFE_ID']; ?>">Cancelar</button><?php } ?>
+                                        <?php if($podeRetomarDps){ ?>
+                                            <form method="post" action="<?= BASE_URL; ?>/index.php?url=nfse/emitir">
+                                                <?= Csrf::input(); ?>
+                                                <input type="hidden" name="cliente_id" value="<?= (int) $emissao['CLI_ID']; ?>">
+                                                <input type="hidden" name="cobranca_id" value="<?= (int) $emissao['COB_ID']; ?>">
+                                                <button type="submit" class="dropdown-item" onclick="return confirm('Retomar a emissão usando a DPS reservada para esta cobrança?');">Retomar emissão</button>
+                                            </form>
+                                        <?php } ?>
                                         <?php if($status === 'cancelada'){ ?><form method="post" action="<?= BASE_URL; ?>/index.php?url=nfse/emitir"><?= Csrf::input(); ?><input type="hidden" name="cliente_id" value="<?= (int) $emissao['CLI_ID']; ?>"><input type="hidden" name="cobranca_id" value="<?= (int) $emissao['COB_ID']; ?>"><button type="submit" class="dropdown-item text-primary" onclick="return confirm('Emitir nova NFS-e para esta cobrança mantendo a cancelada no histórico?');">Emitir nova NFS-e</button></form><?php } ?>
                                     </div>
                                 </div>
