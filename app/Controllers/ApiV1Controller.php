@@ -33,6 +33,7 @@ class ApiV1Controller extends Controller
 
         $parceiro = $this->authService->autenticar();
         if(!$parceiro){
+            $this->auditar([],'autenticacao_recusada',401,'unauthorized','Autenticação Partner recusada.',null,'security');
             header('WWW-Authenticate: Bearer');
             $this->json(['error'=>['code'=>'unauthorized','message'=>'API key inválida ou ausente.']], 401);
         }
@@ -74,6 +75,7 @@ class ApiV1Controller extends Controller
 
         $parceiro=$this->authService->autenticar();
         if(!$parceiro){
+            $this->auditar([],'autenticacao_recusada',401,'unauthorized','Autenticação Partner recusada.',null,'security');
             header('WWW-Authenticate: Bearer');
             $this->json(['error'=>['code'=>'unauthorized','message'=>'API key inválida ou ausente.']],401);
         }
@@ -88,7 +90,7 @@ class ApiV1Controller extends Controller
 
         $raw=file_get_contents('php://input',false,null,0,65537);
         if(strlen((string)$raw)>65536){
-            $this->auditar($parceiro,'payload_too_large',413,'payload_too_large','O corpo JSON excede o limite de 64 KB.',$raw,'warning');
+            $this->auditar($parceiro,'payload_too_large',413,'payload_too_large','O corpo JSON excede o limite de 64 KB.',['content_length'=>strlen((string)$raw)],'warning');
             $this->json(['error'=>['code'=>'payload_too_large','message'=>'O corpo JSON excede o limite de 64 KB.']],413);
         }
         $dados=json_decode((string)$raw,true);
@@ -127,7 +129,7 @@ class ApiV1Controller extends Controller
         }catch(PartnerApiException $e){
             $payload=['error'=>['code'=>$e->apiCode(),'message'=>$e->getMessage()]];
             if($e->httpStatus()>=400){
-                $this->auditar($parceiro,'api_validation_error',$e->httpStatus(),$e->apiCode(),$e->getMessage(),$dados,'info');
+                $this->auditar($parceiro,'api_validation_error',$e->httpStatus(),$e->apiCode(),'Requisição Partner recusada.',['client_id'=>(int)($dados['client_id']??0),'channel_id'=>(int)($dados['channel_id']??0)],'info');
             }
             $idempotencias->concluir((int)$parceiro['PAR_ID'],$idempotencyKey,$e->httpStatus(),$payload);
             $this->json($payload,$e->httpStatus());
@@ -147,6 +149,7 @@ class ApiV1Controller extends Controller
 
         $parceiro=$this->authService->autenticar();
         if(!$parceiro){
+            $this->auditar([],'autenticacao_recusada',401,'unauthorized','Autenticação Partner recusada.',null,'security');
             header('WWW-Authenticate: Bearer');
             $this->json(['error'=>['code'=>'unauthorized','message'=>'API key inválida ou ausente.']],401);
         }
@@ -193,6 +196,7 @@ class ApiV1Controller extends Controller
 
         $parceiro=$this->authService->autenticar();
         if(!$parceiro){
+            $this->auditar([],'autenticacao_recusada',401,'unauthorized','Autenticação Partner recusada.',null,'security');
             header('WWW-Authenticate: Bearer');
             $this->json(['error'=>['code'=>'unauthorized','message'=>'API key inválida ou ausente.']],401);
         }
@@ -302,7 +306,9 @@ class ApiV1Controller extends Controller
 
     private function auditar(array $parceiro,$evento,$status,$codigo,$mensagem,$payload=null,$severidade='warning')
     {
-        (new PartnerApiAuditService())->registrar($parceiro,$evento,$status,$codigo,$mensagem,$payload,$severidade);
+        try {
+            (new PartnerApiAuditService())->registrar($parceiro,$evento,$status,$codigo,$mensagem,$payload,$severidade);
+        } catch(\Throwable $e) { error_log('Partner API: auditoria indisponível.'); }
     }
 
     private function json(array $payload, $status = 200)

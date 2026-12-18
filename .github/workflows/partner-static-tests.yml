@@ -66,11 +66,13 @@ jobs:
       - uses: shivammathur/setup-php@v2
         with:
           php-version: '8.3'
+          extensions: pdo_sqlite
       - name: PHP syntax
         run: |
           php -l app/Services/MetaVideoCodecValidator.php
           php -l app/Services/MetaMediaService.php
           php -l app/Services/TemplateMediaPreviewService.php
+          php -l tests/PartnerSecurityAuthorizationTest.php
           php -l app/Models/ParceiroApi.php
           php -l app/Models/ParceiroFinanceiro.php
           php -l app/Services/ParceiroFinanceiroService.php

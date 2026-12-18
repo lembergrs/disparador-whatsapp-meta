@@ -94,12 +94,15 @@ class ParceiroApi
         $check=$this->db->prepare("SELECT PAC_ID FROM parceiro_clientes WHERE PAR_ID=? AND CLI_ID=? AND MTA_ID=? AND PAC_Ativo='S' LIMIT 1");
         $check->execute([(int)$parceiroId,(int)$clienteId,(int)$metaId]);
         if(!$check->fetchColumn()){ throw new \RuntimeException('Cliente/número inválido para vínculo partner.'); }
+        $this->auditarAlteracao($parceiroId,'partner_vinculo_autorizado',['client_id'=>(int)$clienteId,'channel_id'=>(int)$metaId]);
     }
 
     public function inativarVinculoAdmin($parceiroId, $vinculoId)
     {
         $sql=$this->db->prepare("UPDATE parceiro_clientes SET PAC_Ativo='N' WHERE PAC_ID=? AND PAR_ID=?");
-        return $sql->execute([(int)$vinculoId,(int)$parceiroId]);
+        $ok=$sql->execute([(int)$vinculoId,(int)$parceiroId]);
+        if($ok && $sql->rowCount()>0) $this->auditarAlteracao($parceiroId,'partner_vinculo_inativado',['vinculo_id'=>(int)$vinculoId]);
+        return $ok;
     }
 
     public function listarChavesAdmin($parceiroId)
@@ -125,13 +128,16 @@ class ParceiroApi
         $hash=hash('sha256',$segredo);
         $sql=$this->db->prepare("INSERT INTO parceiro_api_keys (PAR_ID,PAK_Nome,PAK_Prefixo,PAK_Hash,PAK_Ativo) VALUES (?,?,?,?, 'S')");
         $sql->execute([(int)$parceiroId,trim($nome),$prefixo,$hash]);
+        $this->auditarAlteracao($parceiroId,'partner_chave_criada',['chave_id'=>(int)$this->db->lastInsertId()]);
         return $segredo;
     }
 
     public function revogarChaveAdmin($parceiroId, $chaveId)
     {
         $sql=$this->db->prepare("UPDATE parceiro_api_keys SET PAK_Ativo='N',PAK_RevogadaEm=NOW() WHERE PAK_ID=? AND PAR_ID=? AND PAK_RevogadaEm IS NULL");
-        return $sql->execute([(int)$chaveId,(int)$parceiroId]);
+        $ok=$sql->execute([(int)$chaveId,(int)$parceiroId]);
+        if($ok && $sql->rowCount()>0) $this->auditarAlteracao($parceiroId,'partner_chave_revogada',['chave_id'=>(int)$chaveId]);
+        return $ok;
     }
 
 
@@ -174,7 +180,24 @@ class ParceiroApi
         $hash=$segredoAtual!=='' ? hash('sha256',$segredoAtual) : null;
         $sql=$this->db->prepare("UPDATE parceiros_api SET PAR_WebhookUrl=?,PAR_WebhookAtivo=?,PAR_WebhookEventos=?,PAR_WebhookSecretSalt=?,PAR_WebhookSecretHash=? WHERE PAR_ID=?");
         $sql->execute([$url ?: null,$ativo,json_encode($eventos,JSON_UNESCAPED_UNICODE),$salt ?: null,$hash,(int)$parceiroId]);
+        $this->auditarAlteracao($parceiroId,'partner_webhook_configurado',[
+            'anterior'=>\Services\PartnerApiAuditService::identificarDestino((string)($atual['PAR_WebhookUrl']??'')),
+            'novo'=>\Services\PartnerApiAuditService::identificarDestino($url),
+            'ativo'=>$ativo,'eventos'=>$eventos,'regenerado'=>$novoSegredo!==null
+        ]);
         return $novoSegredo;
+    }
+
+    private function auditarAlteracao($parceiroId,string $evento,array $dados): void
+    {
+        try {
+            $usuario=$_SESSION['usuario']??[];
+            $admin=$_SESSION['impersonacao']['admin']??[];
+            $dados['usuario_id']=(int)($usuario['id']??$usuario['USU_ID']??0);
+            $dados['admin_origem_id']=(int)($admin['id']??$admin['USU_ID']??0);
+            (new \Services\PartnerApiAuditService(new ParceiroApiAuditoria($this->db)))
+                ->registrar(['PAR_ID'=>(int)$parceiroId],$evento,0,$evento,'Configuração Partner alterada.',$dados,'security');
+        } catch(\Throwable $e) { error_log('Partner API: auditoria de alteração indisponível.'); }
     }
 
     public function segredoWebhook($parceiroId)
@@ -192,9 +215,30 @@ class ParceiroApi
         return 'dsp_whsec_' . hash_hmac('sha256','partner:'.(int)$parceiroId.':'.$salt,$master);
     }
 
+    // As mesmas condições são usadas no REST e na fila de webhooks.
+    public static function condicaoParceiroOperacional(): string
+    {
+        return "p.PAR_Ativo='S' AND p.PAR_StatusCadastro='aprovado'
+            AND p.PAR_StatusApi IN ('homologacao','ativa')
+            AND cp.CLI_TipoConta = 'cliente_partner' AND cp.CLI_Ativo='S'";
+    }
+
+    public static function condicaoCanalOperacional(): string
+    {
+        return "pc.PAC_Ativo='S' AND pc.PAC_Status = 'ativo'
+            AND c.CLI_Ativo='S' AND m.MTA_Ativo='S'
+            AND (c.CLI_TipoConta = 'cliente' OR (
+                c.CLI_TipoConta = 'cliente_partner_vinculado'
+                AND pc.PAC_FaturavelDesde IS NOT NULL
+                AND pc.PAC_FaturavelDesde <= NOW()
+                AND (pc.PAC_FaturavelAte IS NULL OR pc.PAC_FaturavelAte > NOW())
+            ))";
+    }
+
     public function autenticarPorToken($token)
     {
         $hash = hash('sha256', (string) $token);
+        $operacional = self::condicaoParceiroOperacional();
 
         $sql = $this->db->prepare("
             SELECT
@@ -214,8 +258,7 @@ class ParceiroApi
               AND k.PAK_Ativo = 'S'
               AND k.PAK_RevogadaEm IS NULL
               AND (k.PAK_ExpiraEm IS NULL OR k.PAK_ExpiraEm > NOW())
-              AND p.PAR_Ativo = 'S'
-              AND p.PAR_StatusCadastro = 'aprovado'
+              AND {$operacional}
             LIMIT 1
         ");
         $sql->execute([$hash]);
@@ -233,6 +276,18 @@ class ParceiroApi
 
     public function listarCanaisAutorizados($parceiroId)
     {
+        return $this->listarCanais($parceiroId, true);
+    }
+
+    // Administração precisa visualizar e corrigir vínculos mesmo com a API bloqueada.
+    public function listarCanaisAdmin($parceiroId)
+    {
+        return $this->listarCanais($parceiroId, false);
+    }
+
+    private function listarCanais($parceiroId, bool $operacional)
+    {
+        $filtro = $operacional ? ' AND '.self::condicaoParceiroOperacional().' AND '.self::condicaoCanalOperacional() : '';
         $sql = $this->db->prepare("
             SELECT
                 pc.PAC_ID,
@@ -245,6 +300,8 @@ class ParceiroApi
                 m.MTA_Status,
                 m.MTA_OnboardingType
             FROM parceiro_clientes pc
+            INNER JOIN parceiros_api p ON p.PAR_ID=pc.PAR_ID
+            INNER JOIN clientes cp ON cp.CLI_ID=p.CLI_ID
             INNER JOIN clientes c
                 ON c.CLI_ID = pc.CLI_ID
                AND c.CLI_TipoConta IN ('cliente','cliente_partner_vinculado')
@@ -255,6 +312,7 @@ class ParceiroApi
             WHERE pc.PAR_ID = ?
               AND pc.PAC_Ativo = 'S'
               AND m.MTA_Ativo = 'S'
+              {$filtro}
             ORDER BY pc.PAC_ID ASC
         ");
         $sql->execute([(int) $parceiroId]);
@@ -263,9 +321,12 @@ class ParceiroApi
 
     public function buscarCanalAutorizado($parceiroId, $clienteId, $metaId)
     {
+        $filtro = self::condicaoParceiroOperacional().' AND '.self::condicaoCanalOperacional();
         $sql = $this->db->prepare("
             SELECT pc.*, m.MTA_Status, m.MTA_NumeroTelefone
             FROM parceiro_clientes pc
+            INNER JOIN parceiros_api p ON p.PAR_ID=pc.PAR_ID
+            INNER JOIN clientes cp ON cp.CLI_ID=p.CLI_ID
             INNER JOIN clientes c
                 ON c.CLI_ID = pc.CLI_ID
                AND c.CLI_TipoConta IN ('cliente','cliente_partner_vinculado')
@@ -276,17 +337,7 @@ class ParceiroApi
             WHERE pc.PAR_ID = ?
               AND pc.CLI_ID = ?
               AND pc.MTA_ID = ?
-              AND pc.PAC_Ativo = 'S'
-              AND pc.PAC_Status = 'ativo'
-              AND (
-                    c.CLI_TipoConta = 'cliente'
-                    OR (
-                        c.CLI_TipoConta = 'cliente_partner_vinculado'
-                        AND pc.PAC_FaturavelDesde IS NOT NULL
-                        AND (pc.PAC_FaturavelAte IS NULL OR pc.PAC_FaturavelAte > NOW())
-                    )
-                  )
-              AND m.MTA_Ativo = 'S'
+              AND {$filtro}
             LIMIT 1
         ");
         $sql->execute([(int)$parceiroId, (int)$clienteId, (int)$metaId]);

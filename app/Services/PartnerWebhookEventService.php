@@ -79,7 +79,7 @@ class PartnerWebhookEventService
                 'created_at'=>date(DATE_ATOM),
                 'data'=>array_merge(['client_id'=>(int)$clienteId,'channel_id'=>(int)$metaId],$data)
             ];
-            $r=$this->eventos->enfileirar($eventId,(int)$p['PAR_ID'],$clienteId,$metaId,$tipo,$payload);
+            $r=$this->eventos->enfileirar($eventId,(int)$p['PAR_ID'],$clienteId,$metaId,$tipo,$payload,(string)$p['PAR_WebhookUrl']);
             if(!empty($r['criado']))$total++;
         }
         return $total;

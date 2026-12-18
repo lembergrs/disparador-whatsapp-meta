@@ -51,7 +51,7 @@ class ParceiroAdminController extends Controller
         $this->view('parceiros/detalhe',[
             'titulo'=>'Parceiro API',
             'parceiro'=>$parceiro,
-            'canais'=>$this->model->listarCanaisAutorizados($id),
+            'canais'=>$this->model->listarCanaisAdmin($id),
             'chaves'=>$this->model->listarChavesAdmin($id),
             'clientes'=>$clientes,
             'contasPorCliente'=>$contas,

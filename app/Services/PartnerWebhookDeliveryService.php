@@ -16,13 +16,31 @@ class PartnerWebhookDeliveryService
         for($i=0;$i<max(1,(int)$limite);$i++){
             $e=$this->eventos->reservarProximo(); if(!$e)break; $r['reservados']++;
             try{
-                $destino=$this->validarDestino($e['PAR_WebhookUrl']);
+                $config=$this->eventos->destinoAutorizado($e);
+                if(!$config){
+                    $this->eventos->marcarNaoAutorizado($e['PWE_ID']);
+                    $this->auditarEntrega($e,null,'webhook_autorizacao_negada',null);
+                    $r['falhas']++;
+                    continue;
+                }
+                $url=$config['PAR_WebhookUrl'];
+                $destino=$this->validarDestino($url);
                 $secret=$this->api->segredoWebhook((int)$e['PAR_ID']);
                 if(!$secret) throw new \RuntimeException('Segredo de assinatura do webhook indisponível.');
                 $body=(string)$e['PWE_Payload'];
                 $timestamp=(string)time();
                 $signature=hash_hmac('sha256',$timestamp.'.'.$body,$secret);
-                [$http,$erro]=$this->post($e['PAR_WebhookUrl'],$body,$timestamp,$signature,$e['PWE_EventId'],$destino);
+                // Segunda verificação imediatamente antes do envio, inclusive de mudança de segredo.
+                $atual=$this->eventos->destinoAutorizado($e);
+                if(!$atual || $atual['PAR_WebhookSecretSalt']!==$config['PAR_WebhookSecretSalt']){
+                    $this->eventos->marcarNaoAutorizado($e['PWE_ID']);
+                    $this->auditarEntrega($e,null,'webhook_autorizacao_negada',null);
+                    $r['falhas']++;
+                    continue;
+                }
+                $this->auditarEntrega($e,$url,'webhook_tentativa',null);
+                [$http,$erro]=$this->post($url,$body,$timestamp,$signature,$e['PWE_EventId'],$destino);
+                $this->auditarEntrega($e,$url,'webhook_resultado',$http);
                 if($http>=200&&$http<300){$this->eventos->marcarEntregue($e['PWE_ID'],$http);$r['entregues']++;continue;}
                 $msg=$erro ?: 'HTTP '.$http;
                 $this->retry($e,$http,$msg); ((int)$e['PWE_Tentativas'] >= (int)$e['PWE_MaxTentativas'])?$r['falhas']++:$r['retries']++;
@@ -31,6 +49,17 @@ class PartnerWebhookDeliveryService
             }
         }
         return $r;
+    }
+
+    private function auditarEntrega(array $e,?string $url,string $evento,?int $http): void
+    {
+        try {
+            $dados=['event_id'=>$e['PWE_EventId'],'client_id'=>(int)$e['CLI_ID'],
+                'channel_id'=>(int)$e['MTA_ID'],'tentativa'=>(int)$e['PWE_Tentativas']];
+            if($url!==null) $dados+=PartnerApiAuditService::identificarDestino($url);
+            (new PartnerApiAuditService())->registrar(['PAR_ID'=>$e['PAR_ID']],$evento,$http??0,
+                $evento,'Entrega webhook Partner',$dados,$evento==='webhook_autorizacao_negada'?'security':'info');
+        } catch(\Throwable $x) { error_log('Partner webhook: auditoria indisponível.'); }
     }
 
     private function retry(array $e,$http,$erro)
