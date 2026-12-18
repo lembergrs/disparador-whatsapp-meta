@@ -8,6 +8,11 @@ $mesSeguinte = $mes->modify('+1 month');
 $competencia = $mes->format('m/Y');
 $comparacao = $mesAnterior->format('m/Y');
 $blocos = [
+    'novos' => [
+        'titulo' => 'Novos clientes com primeiro pagamento no mês',
+        'periodo' => $competencia,
+        'vazio' => 'Nenhum cliente se cadastrou e fez o primeiro pagamento no mês selecionado.',
+    ],
     'recorrentes' => [
         'titulo' => 'Pagaram nos dois meses',
         'periodo' => $competencia,
@@ -17,11 +22,6 @@ $blocos = [
         'titulo' => 'Pagaram no mês anterior e ainda não pagaram no mês selecionado',
         'periodo' => $comparacao,
         'vazio' => 'Nenhum cliente do mês anterior está sem pagamento no mês selecionado.',
-    ],
-    'novos' => [
-        'titulo' => 'Novos clientes com primeiro pagamento no mês',
-        'periodo' => $competencia,
-        'vazio' => 'Nenhum cliente se cadastrou e fez o primeiro pagamento no mês selecionado.',
     ],
 ];
 ?>
