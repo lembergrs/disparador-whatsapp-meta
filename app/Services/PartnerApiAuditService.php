@@ -18,7 +18,7 @@ class PartnerApiAuditService
                 'severidade'=>in_array($severidade,['info','warning','security'],true)?$severidade:'warning',
                 'evento'=>substr((string)$evento,0,80),
                 'metodo'=>substr((string)($_SERVER['REQUEST_METHOD']??''),0,10),
-                'endpoint'=>substr((string)($_GET['url']??($_SERVER['REQUEST_URI']??'')),0,160),
+                'endpoint'=>$this->endpoint(),
                 'http_status'=>(int)$status,
                 'ip'=>$this->ip(),
                 'erro_codigo'=>substr((string)$codigo,0,100),
@@ -27,8 +27,25 @@ class PartnerApiAuditService
                 'payload_truncado'=>$truncado
             ]);
         }catch(\Throwable $e){
-            error_log('Partner API audit: '.$e->getMessage());
+            error_log('Partner API audit: falha ao registrar evento ('.get_class($e).').');
         }
+    }
+
+    // Não armazena caminho/query (podem conter credenciais).
+    public static function identificarDestino(string $url): array
+    {
+        $p=parse_url($url);
+        $origem=is_array($p) && isset($p['scheme'],$p['host'])
+            ? strtolower($p['scheme']).'://'.strtolower($p['host']).(isset($p['port'])?':'.$p['port']:'')
+            : null;
+        return ['destino_origem'=>$origem,'destino_sha256'=>hash('sha256',$url)];
+    }
+
+    private function endpoint(): string
+    {
+        $rota=(string)($_GET['url']??'');
+        if($rota!=='' && preg_match('~^[a-zA-Z0-9/_-]+$~D',$rota)) return substr($rota,0,160);
+        return substr((string)(parse_url((string)($_SERVER['REQUEST_URI']??''),PHP_URL_PATH)??''),0,160);
     }
 
     private function snapshot($payload)

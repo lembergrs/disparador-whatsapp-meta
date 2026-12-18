@@ -11,12 +11,15 @@ class ParceiroWebhookEvento
 
     public function parceirosDoCanal($clienteId,$metaId)
     {
+        $filtro=ParceiroApi::condicaoParceiroOperacional().' AND '.ParceiroApi::condicaoCanalOperacional();
         $q=$this->db->prepare("
             SELECT p.PAR_ID,p.PAR_WebhookUrl,p.PAR_WebhookEventos,p.PAR_WebhookSecretSalt
             FROM parceiro_clientes pc
             INNER JOIN parceiros_api p ON p.PAR_ID=pc.PAR_ID
-            WHERE pc.CLI_ID=? AND pc.MTA_ID=? AND pc.PAC_Ativo='S' AND pc.PAC_Status='ativo'
-              AND p.PAR_Ativo='S' AND p.PAR_StatusCadastro='aprovado'
+            INNER JOIN clientes cp ON cp.CLI_ID=p.CLI_ID
+            INNER JOIN clientes c ON c.CLI_ID=pc.CLI_ID
+            INNER JOIN meta_contas m ON m.MTA_ID=pc.MTA_ID AND m.CLI_ID=pc.CLI_ID
+            WHERE pc.CLI_ID=? AND pc.MTA_ID=? AND {$filtro}
               AND p.PAR_WebhookAtivo='S' AND p.PAR_WebhookUrl IS NOT NULL AND p.PAR_WebhookUrl<>''
         ");
         $q->execute([(int)$clienteId,(int)$metaId]);
@@ -30,12 +33,12 @@ class ParceiroWebhookEvento
         return $q->fetch(PDO::FETCH_ASSOC) ?: null;
     }
 
-    public function enfileirar($eventId,$parceiroId,$clienteId,$metaId,$tipo,array $payload)
+    public function enfileirar($eventId,$parceiroId,$clienteId,$metaId,$tipo,array $payload,string $destino)
     {
         $json=json_encode($payload,JSON_UNESCAPED_UNICODE|JSON_UNESCAPED_SLASHES|JSON_THROW_ON_ERROR);
         try{
-            $q=$this->db->prepare("INSERT INTO parceiro_webhook_eventos (PWE_EventId,PAR_ID,CLI_ID,MTA_ID,PWE_Tipo,PWE_Payload,PWE_ProximaTentativaEm) VALUES (?,?,?,?,?,?,NOW())");
-            $q->execute([$eventId,(int)$parceiroId,(int)$clienteId,(int)$metaId,$tipo,$json]);
+            $q=$this->db->prepare("INSERT INTO parceiro_webhook_eventos (PWE_EventId,PAR_ID,CLI_ID,MTA_ID,PWE_Tipo,PWE_Payload,PWE_DestinoHash,PWE_ProximaTentativaEm) VALUES (?,?,?,?,?,?,?,NOW())");
+            $q->execute([$eventId,(int)$parceiroId,(int)$clienteId,(int)$metaId,$tipo,$json,hash('sha256',$destino)]);
             return ['criado'=>true,'id'=>(int)$this->db->lastInsertId()];
         }catch(\PDOException $e){
             if((string)$e->getCode()==='23000') return ['criado'=>false,'id'=>0];
@@ -54,7 +57,7 @@ class ParceiroWebhookEvento
     {
         $this->db->beginTransaction();
         try{
-            $q=$this->db->query("SELECT e.*,p.PAR_WebhookUrl,p.PAR_WebhookEventos,p.PAR_WebhookSecretSalt FROM parceiro_webhook_eventos e INNER JOIN parceiros_api p ON p.PAR_ID=e.PAR_ID WHERE e.PWE_Status='pendente' AND e.PWE_ProximaTentativaEm<=NOW() AND e.PWE_Tentativas<e.PWE_MaxTentativas AND p.PAR_Ativo='S' AND p.PAR_WebhookAtivo='S' ORDER BY e.PWE_CriadoEm,e.PWE_ID LIMIT 1 FOR UPDATE");
+            $q=$this->db->query("SELECT e.*,p.PAR_WebhookUrl,p.PAR_WebhookEventos,p.PAR_WebhookSecretSalt FROM parceiro_webhook_eventos e INNER JOIN parceiros_api p ON p.PAR_ID=e.PAR_ID WHERE e.PWE_Status='pendente' AND e.PWE_ProximaTentativaEm<=NOW() AND e.PWE_Tentativas<e.PWE_MaxTentativas ORDER BY e.PWE_CriadoEm,e.PWE_ID LIMIT 1 FOR UPDATE");
             $r=$q->fetch(PDO::FETCH_ASSOC);
             if(!$r){$this->db->commit();return null;}
             $u=$this->db->prepare("UPDATE parceiro_webhook_eventos SET PWE_Status='processando',PWE_Tentativas=PWE_Tentativas+1,PWE_ReservadaEm=NOW() WHERE PWE_ID=? AND PWE_Status='pendente'");
@@ -64,6 +67,36 @@ class ParceiroWebhookEvento
             $r['PWE_Tentativas']=(int)$r['PWE_Tentativas']+1;
             return $r;
         }catch(\Throwable $e){if($this->db->inTransaction())$this->db->rollBack();throw $e;}
+    }
+
+    // Revalida o vínculo, estado do Partner e configuração depois da reserva.
+    public function destinoAutorizado(array $evento): ?array
+    {
+        $filtro=ParceiroApi::condicaoParceiroOperacional().' AND '.ParceiroApi::condicaoCanalOperacional();
+        $q=$this->db->prepare("SELECT p.PAR_WebhookUrl,p.PAR_WebhookEventos,p.PAR_WebhookSecretSalt
+            FROM parceiro_webhook_eventos e
+            INNER JOIN parceiros_api p ON p.PAR_ID=e.PAR_ID
+            INNER JOIN parceiro_clientes pc ON pc.PAR_ID=e.PAR_ID AND pc.CLI_ID=e.CLI_ID AND pc.MTA_ID=e.MTA_ID
+            INNER JOIN clientes cp ON cp.CLI_ID=p.CLI_ID
+            INNER JOIN clientes c ON c.CLI_ID=pc.CLI_ID
+            INNER JOIN meta_contas m ON m.MTA_ID=pc.MTA_ID AND m.CLI_ID=pc.CLI_ID
+            WHERE e.PWE_ID=? AND e.PWE_Status='processando' AND p.PAR_WebhookAtivo='S' AND {$filtro}
+            LIMIT 1");
+        $q->execute([(int)$evento['PWE_ID']]);
+        $p=$q->fetch(PDO::FETCH_ASSOC);
+        if(!$p || empty($p['PAR_WebhookUrl']) || empty($evento['PWE_DestinoHash'])) return null;
+        if(!hash_equals($evento['PWE_DestinoHash'],hash('sha256',$p['PAR_WebhookUrl']))) return null;
+        $tipos=json_decode((string)$p['PAR_WebhookEventos'],true);
+        if(!is_array($tipos) || !in_array($evento['PWE_Tipo'],$tipos,true)) return null;
+        return $p;
+    }
+
+    public function marcarNaoAutorizado($id)
+    {
+        $q=$this->db->prepare("UPDATE parceiro_webhook_eventos SET PWE_Status='falha',
+            PWE_ReservadaEm=NULL,PWE_ProximaTentativaEm=NULL,PWE_UltimoErro='autorizacao_ou_destino_invalidado'
+            WHERE PWE_ID=? AND PWE_Status='processando'");
+        $q->execute([(int)$id]);
     }
 
     public function marcarEntregue($id,$httpStatus)

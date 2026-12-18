@@ -484,3 +484,12 @@ Envio de localização livre usa `POST /index.php?url=api/v1/messages`, Bearer T
 ```
 
 `location.latitude` (-90 a 90) e `location.longitude` (-180 a 180) são obrigatórios e numéricos. `name` (até 256 caracteres) e `address` (até 512 caracteres) são opcionais. Não há upload de mídia para localização. Webhooks `message.received` e echoes `message.sent` incluem `data.location` com `latitude`, `longitude`, `name` e `address` quando a Meta fornece coordenadas válidas. A localização também é registrada no histórico como `[LOCATION]` seguido dos dados JSON. Mensagens de localização não têm `media_id` nem `download_url`. O suporte permanece pendente de teste real e de merge/deploy.
+
+## Controle de acesso e implantação da revisão de segurança
+
+- A API REST e os webhooks exigem cadastro aprovado, Partner ativo, titular ativo e `PAR_StatusApi` em `homologacao` ou `ativa`. Chaves válidas não contornam estados `bloqueada` e `suspensa`.
+- Listagem, consulta de mídias, templates e envios exigem vínculo operacional por Partner + cliente + canal. Clientes Partner vinculados precisam estar na vigência faturável; canais comuns autorizados pelo administrador continuam sem faturamento Partner.
+- A fila revalida permissões e tipos de eventos antes da transmissão; eventos com autorização cancelada ou destino diferente do original passam para falha e não são reenviados automaticamente. Eventos antigos sem fingerprint também não serão transmitidos. O histórico permanece disponível.
+- A auditoria registra tentativas de autenticação recusadas, mudanças de chave/vínculo/configuração de webhook e tentativas/resultados da entrega com origem HTTPS e SHA-256 da URL completa, sem armazenar URL completa, chave ou corpo da mensagem nesses eventos. A origem permite identificar o host; o hash permite comparar um endereço conhecido. O IP registrado é REMOTE_ADDR (pode ser o proxy).
+
+**Antes do merge/deploy:** aplicar `database/migrations/20261218_partner_security_hardening.sql` e verificar `parceiro_api_auditoria` e `PWE_DestinoHash`; conferir explicitamente quais Partners bloqueados têm integração legítima que precisa de homologação/ativação e alinhar o estado somente após autorização administrativa. Não ativar Partners em massa. Verificar se existem eventos pendentes anteriores à migration, preservar o histórico e combinar a janela de atualização do worker. Após o deploy reiniciar o worker de webhook e verificar API autorizada, bloqueio, mídia, entrega e auditoria. A revogação não recolhe requisições HTTP já em trânsito.
