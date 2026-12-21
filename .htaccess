@@ -1,5 +1,8 @@
 RewriteEngine On
 
+# Página institucional da Carol Modas despublicada.
+RewriteRule ^(?:public/)?institucionais/carol-modas(?:/|$) - [R=404,L,NC]
+
 # Expõe arquivos públicos gravados em public/uploads mantendo URLs /uploads/...
 # O DocumentRoot de produção aponta para a raiz do projeto.
 RewriteRule ^uploads/(.*)$ public/uploads/$1 [L]
