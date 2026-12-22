@@ -37,6 +37,15 @@ class DashboardAdmin
         return $stmt->fetchColumn();
     }
 
+    private function sqlPagamentoDePlano(): string
+    {
+        return "COB_Status='pago' AND COB_DataPagamento IS NOT NULL
+            AND (COB_Tipo='mensalidade' OR (COB_Tipo='pre_pago' AND EXISTS(
+                SELECT 1 FROM pre_pago_pagamentos pp
+                WHERE pp.COB_ID=cobrancas.COB_ID AND pp.CLI_ID=cobrancas.CLI_ID AND pp.PPP_AtivacaoCentavos>0
+            )))";
+    }
+
     private function resumo()
     {
         $novos = (int) $this->valor("SELECT COUNT(*) FROM clientes WHERE CLI_DataCadastro >= DATE_SUB(NOW(), INTERVAL 30 DAY)");
@@ -44,7 +53,7 @@ class DashboardAdmin
         $meta = (int) $this->valor("SELECT COUNT(DISTINCT CLI_ID) FROM meta_contas WHERE MTA_Ativo='S' AND MTA_Status='conectado'");
         $trial = (int) $this->valor("SELECT COUNT(*) FROM clientes WHERE CLI_Ativo='S' AND CLI_StatusCadastro='ativo' AND CLI_StatusPagamento='pendente' AND CLI_DataLiberacao IS NOT NULL AND CLI_DataLiberacao >= DATE_SUB(NOW(), INTERVAL 7 DAY)");
         $ativas = (int) $this->valor("SELECT COUNT(*) FROM assinaturas WHERE ASS_Status='ativa'");
-        $pagantes = (int) $this->valor("SELECT COUNT(*) FROM (SELECT CLI_ID, MIN(COB_DataPagamento) primeira FROM cobrancas WHERE COB_Status='pago' AND COB_Tipo='mensalidade' AND COB_DataPagamento IS NOT NULL GROUP BY CLI_ID HAVING primeira >= DATE_SUB(NOW(), INTERVAL 30 DAY)) x");
+        $pagantes = (int) $this->valor("SELECT COUNT(*) FROM (SELECT CLI_ID, MIN(COB_DataPagamento) primeira FROM cobrancas WHERE " . $this->sqlPagamentoDePlano() . " GROUP BY CLI_ID HAVING primeira >= DATE_SUB(NOW(), INTERVAL 30 DAY)) x");
         $mrr = (float) $this->valor("SELECT COALESCE(SUM(CASE ASS_Ciclo WHEN 'trimestral' THEN ASS_Valor/3 WHEN 'semestral' THEN ASS_Valor/6 WHEN 'anual' THEN ASS_Valor/12 ELSE ASS_Valor END),0) FROM assinaturas WHERE ASS_Status='ativa'");
 
         return [
@@ -65,7 +74,7 @@ class DashboardAdmin
             'contasCriadas'=>(int)$this->valor("SELECT COUNT(DISTINCT CLI_ID) FROM meta_contas"),
             'metaConectada'=>(int)$this->valor("SELECT COUNT(DISTINCT CLI_ID) FROM meta_contas WHERE MTA_Ativo='S' AND MTA_Status='conectado'"),
             'avaliacao'=>(int)$this->valor("SELECT COUNT(*) FROM clientes WHERE CLI_DataLiberacao IS NOT NULL"),
-            'pagamento'=>(int)$this->valor("SELECT COUNT(DISTINCT CLI_ID) FROM cobrancas WHERE COB_Status='pago' AND COB_Tipo='mensalidade' AND COB_DataPagamento IS NOT NULL"),
+            'pagamento'=>(int)$this->valor("SELECT COUNT(DISTINCT CLI_ID) FROM cobrancas WHERE " . $this->sqlPagamentoDePlano()),
             'assinaturaAtiva'=>(int)$this->valor("SELECT COUNT(DISTINCT CLI_ID) FROM assinaturas WHERE ASS_Status='ativa'")
         ];
     }
@@ -112,8 +121,9 @@ class DashboardAdmin
             EXISTS(SELECT 1 FROM templates_meta t INNER JOIN meta_contas m ON m.MTA_ID=t.MTA_ID WHERE m.CLI_ID=c.CLI_ID AND m.MTA_Ativo='S' AND t.TMP_Ativo='S' AND COALESCE(t.TMP_MetaId,'')<>'') template_criado,
             EXISTS(SELECT 1 FROM templates_meta t INNER JOIN meta_contas m ON m.MTA_ID=t.MTA_ID WHERE m.CLI_ID=c.CLI_ID AND m.MTA_Ativo='S' AND t.TMP_Ativo='S' AND t.TMP_Status='APPROVED' AND COALESCE(t.TMP_MetaId,'')<>'') template_aprovado,
             " . $this->sqlTemplateEntregue('c.CLI_ID', true) . " primeiro_envio,
-            EXISTS(SELECT 1 FROM assinaturas a WHERE a.CLI_ID=c.CLI_ID) contratacao,
-            EXISTS(SELECT 1 FROM cobrancas co WHERE co.CLI_ID=c.CLI_ID AND co.COB_Status='pago' AND co.COB_Tipo='mensalidade' AND co.COB_DataPagamento IS NOT NULL) pagamento
+            (EXISTS(SELECT 1 FROM assinaturas a WHERE a.CLI_ID=c.CLI_ID)
+                OR EXISTS(SELECT 1 FROM pre_pago_pagamentos pp WHERE pp.CLI_ID=c.CLI_ID AND pp.PPP_AtivacaoCentavos>0)) contratacao,
+            EXISTS(SELECT 1 FROM cobrancas WHERE cobrancas.CLI_ID=c.CLI_ID AND " . $this->sqlPagamentoDePlano() . ") pagamento
             FROM clientes c
             WHERE c.CLI_DataCadastro >= DATE_SUB(NOW(), INTERVAL 30 DAY)
             ORDER BY c.CLI_DataCadastro DESC, c.CLI_ID DESC";
@@ -196,7 +206,7 @@ class DashboardAdmin
 
     private function primeirosPagamentos30Dias()
     {
-        return $this->serie30Dias("SELECT DATE(primeira) dia, COUNT(*) total FROM (SELECT CLI_ID, MIN(COB_DataPagamento) primeira FROM cobrancas WHERE COB_Status='pago' AND COB_Tipo='mensalidade' AND COB_DataPagamento IS NOT NULL GROUP BY CLI_ID) p WHERE primeira >= DATE_SUB(CURDATE(), INTERVAL 29 DAY) GROUP BY DATE(primeira)");
+        return $this->serie30Dias("SELECT DATE(primeira) dia, COUNT(*) total FROM (SELECT CLI_ID, MIN(COB_DataPagamento) primeira FROM cobrancas WHERE " . $this->sqlPagamentoDePlano() . " GROUP BY CLI_ID) p WHERE primeira >= DATE_SUB(CURDATE(), INTERVAL 29 DAY) GROUP BY DATE(primeira)");
     }
 
     private function assinaturas6Meses()
