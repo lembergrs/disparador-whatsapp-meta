@@ -185,7 +185,7 @@ foreach($cardsAdmin as $i=>$card){ ?>
  <div class="col-lg-6"><div class="card admin-card"><div class="card-header"><h3 class="card-title">Novas assinaturas x cancelamentos — 6 meses</h3></div><div class="card-body"><canvas id="chartAssinaturasAdmin" class="chart-admin"></canvas><small class="text-muted">Cancelamentos usam a última atualização da assinatura como referência.</small></div></div></div>
  <div class="col-lg-6"><div class="card admin-card"><div class="card-header"><h3 class="card-title">Leitura dos indicadores</h3></div><div class="card-body">
   <p class="mb-2"><strong>MRR:</strong> valor mensal equivalente das assinaturas ativas; ciclos trimestral, semestral e anual são rateados por mês.</p>
-  <p class="mb-2"><strong>Novo pagante:</strong> cliente cujo primeiro pagamento de mensalidade foi confirmado nos últimos 30 dias.</p>
+  <p class="mb-2"><strong>Novo pagante:</strong> cliente cujo primeiro pagamento de mensalidade ou ativação pré-paga foi confirmado nos últimos 30 dias.</p>
   <p class="mb-0"><strong>Meta conectada:</strong> cliente com conta Meta ativa e status <code>conectado</code>. O sistema ainda não possui uma data histórica imutável da conclusão da conexão.</p>
  </div></div></div>
 </div>
